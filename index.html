@@ -166,11 +166,13 @@ Find the question in the image. If several are visible, solve the one that is mo
 
 Your reply is shown on a tiny 16-character-wide, 4-line monochrome calculator screen, so reply in EXACTLY this plain-text format and nothing else:
 
+PROBLEM: <the question's label exactly as printed in the image>
 ANSWER: <the final answer, as short as possible>
 STEPS:
 <one short step per line>
 
 Rules:
+- PROBLEM is the number/label printed next to the question you solved, copied exactly as shown (e.g. "Q3", "5", "6A", "12(b)", "Ex. 4"). Do not include the question text. If the question has no visible label, write "PROBLEM: NONE". If you solved several parts of one problem, give the shared label (e.g. "6") and prefix each part's answer with its part letter (e.g. "a) x=4; b) 12").
 - ANSWER is the final result only (e.g. "x=4", "B) 1789", "12.5 m/s^2"). For multiple choice give the letter and the choice.
 - STEPS: concise reasoning, ideally 3-10 lines, each under 60 characters. Do not number them or use bullets.
 - Plain ASCII calculator notation only: ^ for powers, sqrt(), pi, *, /, <=, >=, !=. No LaTeX, no markdown, no emoji.
@@ -630,7 +632,9 @@ function showError(code, detail) {
   state = 'error';
 }
 function buildAnswer(res) {
-  const lines = [{ t: 'ANSWER', inv: true }];
+  // header shows which question was solved, as labelled on the page: "ANSWER #Q3", "ANSWER #6A"
+  const label = cleanText(res.label || '').replace(/\s+/g, ' ').trim();
+  const lines = [{ t: label ? ('ANSWER #' + label).slice(0, COLS) : 'ANSWER', inv: true }];
   const a = wrap(cleanText(res.answer) || '?', COLS);
   const right = a.length <= 2;
   a.forEach(t => lines.push({ t, align: right ? 'right' : 'left' }));
@@ -1045,7 +1049,14 @@ async function callClaude(b64, signal, withFallback) {
 }
 
 function parseAnswer(text) {
-  const t = text.replace(/\r/g, '');
+  let t = text.replace(/\r/g, '');
+  let label = '';
+  const pm = t.match(/^\s*PROBLEM\s*:\s*(.*)$/im);
+  if (pm) {
+    label = pm[1].trim().replace(/^["']|["']$/g, '');
+    if (/^(none|n\/a|-+|unlabeled|unknown)$/i.test(label)) label = '';
+    t = t.replace(pm[0], '');
+  }
   const am = t.match(/ANSWER\s*:\s*([\s\S]*?)(?:\n\s*STEPS\s*:|$)/i);
   const sm = t.match(/STEPS\s*:\s*([\s\S]*)$/i);
   let answer, steps;
@@ -1058,7 +1069,7 @@ function parseAnswer(text) {
     steps = all.slice(1);
   }
   steps = steps.map(s => s.replace(/^\s*(?:\d+\s*[.):]|[-*•])\s*/, '').trim()).filter(Boolean);
-  return { answer, steps };
+  return { label, answer, steps };
 }
 
 /* ================= SCAN FLOW ================= */
