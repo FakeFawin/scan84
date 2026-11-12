@@ -517,28 +517,30 @@ const getKey = () => store.get(LS.key) || '';
 const getEffort = () => store.get(LS.effort) || 'medium';
 
 function introLines() {
-  if (!cal.saved) return ['SCAN-36X Pro', 'TRIPLE-TAP HERE', 'TO ALIGN PLATE'];
-  if (!getKey()) return ['SCAN-36X Pro', 'NO API KEY SET', 'MODE>EDIT'];
-  return ['SCAN-36X Pro', 'SCAN:SOLVE', 'MODE:SETTINGS'];
+  if (!cal.saved) return ['SCAN-36X Pro', 'TAP HERE TO', 'ALIGN PLATE'];
+  if (!getKey()) return ['NO API KEY SET', 'HOLD HERE:MENU', 'THEN EDIT'];
+  return ['SCAN-36X Pro', 'TAP:SCAN', 'HOLD:MENU'];
 }
 
 const MODE_ROWS = [
   { id: 'key', row: 1, tokens: [{ t: 'EDIT', col: 0, v: 'edit' }, { t: 'DEL', col: 5, v: 'delete' }, { t: 'ALIGN', col: 9, v: 'align' }] },
   { id: 'effort', row: 2, tokens: [{ t: 'LOW', col: 4, v: 'low' }, { t: 'MED', col: 8, v: 'medium' }, { t: 'HIGH', col: 12, v: 'high' }] },
+  { id: 'misc', row: 3, tokens: [{ t: 'LAST ANS', col: 0, v: 'ans' }, { t: 'EXIT', col: 10, v: 'exit' }] },
 ];
 
 const ALIGN_TEXT = {
-  1: ['ALIGN 1/3', 'TAP THROUGH THE', 'TOP-LEFT HOLE', '(2nd KEY)'],
-  2: ['ALIGN 2/3', 'TAP THROUGH THE', 'BOTTOM-RIGHT', 'HOLE (enter)'],
-  3: ['ALIGN 3/3', 'TAP THE MIDDLE', 'OF THIS SCREEN', 'WINDOW'],
-  4: ['ALIGNED!', 'enter:SAVE', 'clear:REDO', 'ARROWS:NUDGE'],
-  bad: ['TRY AGAIN', 'TAP THROUGH THE', 'TOP-LEFT HOLE', '(2nd KEY)'],
+  1: ['ALIGN 1/3', 'TAP TOP-LEFT', 'CORNER OF THIS', 'WINDOW'],
+  2: ['ALIGN 2/3', 'TAP BOTTOM-RIGHT', 'CORNER OF THIS', 'WINDOW'],
+  3: ['ALIGN 3/3', 'DRAG TO CENTER', 'KEYS IN HOLES', 'TAP:SAVE'],
+  bad: ['TRY AGAIN', 'TAP TOP-LEFT', 'CORNER OF THIS', 'WINDOW'],
 };
 const ALIGN_HELP = {
-  1: 'With the faceplate on, tap through the TOP-LEFT key hole (2nd).',
-  2: 'Now tap through the BOTTOM-RIGHT key hole (enter).',
-  3: 'Now tap the middle of the screen window.',
+  1: 'With the faceplate on, tap the TOP-LEFT corner of the screen window.',
+  2: 'Now tap the BOTTOM-RIGHT corner of the screen window.',
+  3: 'Drag inside the window until the keys sit centered in their holes, then tap once to save. Press and hold to start over.',
 };
+// iPhone 12/13/14 (6.1", 390x844 points, 460 ppi) have a known physical scale
+const KNOWN_SCALE = (screen.width === 390 && screen.height === 844) ? IPHONE13_PX_PER_MM : 0;
 
 /* ================= SCREENS ================= */
 const st2nd = document.getElementById('st2nd'), stBusy = document.getElementById('stBusy');
@@ -584,7 +586,6 @@ function render() {
       const k = getKey();
       drawText(0, 0, 'KEY:' + (k ? '...' + k.slice(-4) : 'NONE'));
       drawText(0, 2, 'EFF');
-      drawText(0, 3, 'clear:QUIT ' + MODEL_LABEL.split(' ')[0]);
       const eff = getEffort();
       MODE_ROWS.forEach((row, ri) => row.tokens.forEach((tok, ti) => {
         const selected = row.id === 'effort' && tok.v === eff;
@@ -641,9 +642,8 @@ const alignLayer = document.getElementById('alignLayer');
 const alignMsg = document.getElementById('alignMsg');
 function setAlignStep(step) {
   align.step = step;
-  const overlay = step <= 3;
-  alignLayer.classList.toggle('show', overlay);
-  alignMsg.classList.toggle('show', overlay);
+  alignLayer.classList.add('show');
+  alignMsg.classList.add('show');
   alignMsg.textContent = ALIGN_HELP[step] || '';
 }
 function startAlign() {
@@ -664,30 +664,62 @@ function ping(x, y) {
   p.style.left = x + 'px'; p.style.top = y + 'px';
   document.body.appendChild(p); setTimeout(() => p.remove(), 700);
 }
+/* Alignment is done entirely inside the screen window (the only part a finger can reach):
+   1) tap its top-left corner, 2) tap its bottom-right corner, 3) drag to fine-tune, tap to save. */
+function alignCorners(p1, p2) {
+  const L = P.lcd;
+  const mw = (p2.x - p1.x) / L.w, mh = (p2.y - p1.y) / L.h;   // measured px per mm
+  if (!(mw > 2 && mh > 2 && mw < 20 && mh < 20)) return false;
+  const s = KNOWN_SCALE || (mw + mh) / 2;
+  if (KNOWN_SCALE && (mw < s * 0.6 || mh < s * 0.5)) return false; // taps far too close together
+  const cx = (p1.x + p2.x) / 2, cy = (p1.y + p2.y) / 2;
+  Object.assign(cal, { sx: s, sy: s, lx: 0, ly: 0, ox: cx - (L.x + L.w / 2) * s, oy: cy - (L.y + L.h / 2) * s });
+  layout();
+  return true;
+}
+const AL = { start: null, last: null, moved: false, hold: null, holdFired: false };
 alignLayer.addEventListener('pointerdown', e => {
   e.preventDefault();
   if (!align) return;
   const x = e.clientX, y = e.clientY;
-  ping(x, y); buzz();
+  AL.start = AL.last = { x, y }; AL.moved = false; AL.holdFired = false;
+  clearTimeout(AL.hold);
+  AL.hold = setTimeout(() => {           // press-and-hold: start over
+    if (AL.moved) return;
+    AL.holdFired = true; buzz();
+    cal = { ...align.backup }; layout(); align.p1 = null; align.bad = false; setAlignStep(1); render();
+  }, 700);
+});
+alignLayer.addEventListener('pointermove', e => {
+  if (!align || !AL.start) return;
+  const x = e.clientX, y = e.clientY;
+  if (Math.hypot(x - AL.start.x, y - AL.start.y) > 8) { AL.moved = true; clearTimeout(AL.hold); }
+  if (align.step === 3 && AL.moved) {     // drag at half speed for fine positioning
+    cal.ox += (x - AL.last.x) * 0.5; cal.oy += (y - AL.last.y) * 0.5;
+    layout();
+  }
+  AL.last = { x, y };
+});
+alignLayer.addEventListener('pointerup', e => {
+  clearTimeout(AL.hold);
+  if (!align || !AL.start || AL.holdFired) { AL.start = null; return; }
+  const x = AL.start.x, y = AL.start.y;
+  const wasDrag = AL.moved;
+  AL.start = null;
   if (align.step === 1) {
-    align.p1 = { x, y }; align.bad = false;
-    cal.ox = x; cal.oy = y; layout();
-    setAlignStep(2);
+    ping(x, y); buzz();
+    align.p1 = { x, y }; align.bad = false; setAlignStep(2);
   } else if (align.step === 2) {
-    const sx = (x - align.p1.x) / (4 * P.pitchX), sy = (y - align.p1.y) / (8 * P.pitchY);
-    const ok = sx > 2.5 && sx < 15 && sy > 2.5 && sy < 15 && Math.abs(sx / sy - 1) < 0.35;
-    if (!ok) { align.bad = true; setAlignStep(1); render(); return; }
-    Object.assign(cal, { ox: align.p1.x, oy: align.p1.y, sx, sy, lx: 0, ly: 0 });
-    layout(); setAlignStep(3);
-  } else if (align.step === 3) {
-    const L = P.lcd;
-    cal.lx = x - X(L.x + L.w / 2); cal.ly = y - Y(L.y + L.h / 2);
-    if (Math.abs(cal.lx) > 12 * cal.sx || Math.abs(cal.ly) > 12 * cal.sy) { cal.lx = cal.ly = 0; }
-    layout(); setAlignStep(4);
+    ping(x, y); buzz();
+    if (alignCorners(align.p1, { x, y })) setAlignStep(3);
+    else { align.bad = true; setAlignStep(1); }
+  } else if (align.step === 3 && !wasDrag) {
+    buzz(); finishAlign(true);
   }
   render();
 });
-function alignKey(k, sec) {
+alignLayer.addEventListener('pointercancel', () => { clearTimeout(AL.hold); AL.start = null; });
+function alignKey(k, sec) {   // physical-key fallback (plate off / desktop)
   const n = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[k];
   if (n) {
     if (sec) { cal.lx += n[0]; cal.ly += n[1]; } else { cal.ox += n[0]; cal.oy += n[1]; }
@@ -696,14 +728,6 @@ function alignKey(k, sec) {
   else if (k === 'clear') { cal = { ...align.backup }; layout(); align.p1 = null; setAlignStep(1); }
   else if (k === 'mode') finishAlign(false);
 }
-
-/* triple-tap the LCD window to start alignment (it is always reachable through the plate) */
-let lcdTaps = [];
-lcdPanel.addEventListener('pointerdown', () => {
-  const now = Date.now();
-  lcdTaps = lcdTaps.filter(t => now - t < 700); lcdTaps.push(now);
-  if (lcdTaps.length >= 3 && state !== 'keyentry' && state !== 'align') { lcdTaps = []; startAlign(); render(); }
-});
 
 /* ================= KEY ENTRY OVERLAY ================= */
 const entry = document.getElementById('entry');
@@ -749,6 +773,8 @@ function modeKey(k) {
     else if (tok.v === 'edit') openKeyEntry();
     else if (tok.v === 'delete') store.del(LS.key);
     else if (tok.v === 'align') startAlign();
+    else if (tok.v === 'ans') showAns();
+    else if (tok.v === 'exit') goHome(false);
   } else if (k === 'clear' || k === 'mode') {
     goHome(false);
   } else if (k === 'scan') {
@@ -764,7 +790,7 @@ function handle(k) {
   if (k === '2nd') { second = !second; return; }
   second = false;
 
-  if (state === 'align') { if (align && align.step === 4) alignKey(k, sec); return; }
+  if (state === 'align') { if (align && align.step === 3) alignKey(k, sec); return; }
 
   if (busy) {
     if (k === 'on') { abortReason = 'break'; busy.abort(); }
@@ -975,7 +1001,7 @@ function parseAnswer(text) {
 /* ================= SCAN FLOW ================= */
 async function scan() {
   if (busy) return;
-  if (!getKey()) return showError('NO API KEY', 'mode > EDIT to add key');
+  if (!getKey()) return showError('NO API KEY', 'Hold window, then EDIT');
   const ac = new AbortController();
   busy = ac; abortReason = null; solveImg = null;
   state = 'capturing';
@@ -1009,17 +1035,65 @@ window.addEventListener('keydown', e => {
   e.preventDefault(); handle(k); render();
 });
 
-/* swipe on the LCD to scroll answers */
-let swipeY = null, swipeAcc = 0;
-canvas.addEventListener('pointerdown', e => { swipeY = e.clientY; swipeAcc = 0; });
-canvas.addEventListener('pointermove', e => {
-  if (swipeY === null || state !== 'answer') return;
-  swipeAcc += swipeY - e.clientY; swipeY = e.clientY;
-  const step = canvas.clientHeight / ROWS;
-  while (Math.abs(swipeAcc) >= step) { handle(swipeAcc > 0 ? 'down' : 'up'); swipeAcc -= Math.sign(swipeAcc) * step; }
-  render();
+/* ================= WINDOW GESTURES =================
+   With the faceplate on, only the screen window can be touched, so it is the main control:
+   tap = scan / select, swipe = scroll / move highlight, press-and-hold = menu / back / cancel. */
+const G = { start: null, last: null, moved: false, hold: null, holdFired: false, acc: 0 };
+function windowTap() {
+  if (state === 'off') { state = 'home'; return; }
+  if (busy) return;                                   // taps are ignored while solving (hold cancels)
+  switch (state) {
+    case 'home':
+      if (!cal.saved) startAlign();
+      else if (!getKey()) openMode();
+      else scan();
+      break;
+    case 'answer': case 'error': goHome(true); break;
+    case 'mode': modeKey('enter'); break;
+  }
+}
+function windowHold() {
+  if (busy) { abortReason = 'clear'; busy.abort(); return; }
+  if (state === 'mode') goHome(false);
+  else if (state !== 'keyentry' && state !== 'align') openMode();
+}
+lcdPanel.addEventListener('pointerdown', e => {
+  if (state === 'keyentry' || entry.contains(e.target)) return;
+  e.preventDefault();
+  G.start = G.last = { x: e.clientX, y: e.clientY }; G.moved = false; G.holdFired = false; G.acc = 0;
+  clearTimeout(G.hold);
+  G.hold = setTimeout(() => {
+    if (G.moved) return;
+    G.holdFired = true; buzz(); windowHold(); render();
+  }, 650);
 });
-['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => canvas.addEventListener(ev, () => { swipeY = null; }));
+lcdPanel.addEventListener('pointermove', e => {
+  if (!G.start) return;
+  const x = e.clientX, y = e.clientY;
+  if (!G.moved && Math.hypot(x - G.start.x, y - G.start.y) > 10) { G.moved = true; clearTimeout(G.hold); }
+  if (G.moved && state === 'answer') {               // continuous scroll, one text line per ~1/4 window height
+    G.acc += G.last.y - y;
+    const step = Math.max(14, lcdPanel.clientHeight / 5);
+    while (Math.abs(G.acc) >= step) { handle(G.acc > 0 ? 'down' : 'up'); G.acc -= Math.sign(G.acc) * step; }
+    render();
+  }
+  G.last = { x, y };
+});
+function endGesture(e) {
+  clearTimeout(G.hold);
+  if (!G.start || G.holdFired) { G.start = null; return; }
+  const dx = e.clientX - G.start.x, dy = e.clientY - G.start.y;
+  const moved = G.moved;
+  G.start = null;
+  if (!moved) { buzz(); windowTap(); }
+  else if (state === 'mode') {                       // one swipe = one step in the menu
+    const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+    modeKey(dir);
+  }
+  render();
+}
+lcdPanel.addEventListener('pointerup', endGesture);
+lcdPanel.addEventListener('pointercancel', () => { clearTimeout(G.hold); G.start = null; });
 
 /* ================= BOOT ================= */
 buildFace();
