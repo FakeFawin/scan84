@@ -110,6 +110,13 @@
     color: #fff; font-size: 15px; font-weight: 700; display: none; padding: 0 16px; text-shadow: 0 1px 3px #000;
   }
   #alignMsg.show { display: block; }
+  #picView {
+    position: fixed; inset: 0; z-index: 20; background: #000; display: none;
+    flex-direction: column; align-items: center; justify-content: center;
+  }
+  #picView.show { display: flex; }
+  #picView img { max-width: 100%; max-height: calc(100% - 44px); object-fit: contain; }
+  #picView div { color: #ccc; font-size: 13px; padding: 10px 16px; text-align: center; }
   .ping {
     position: fixed; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
     border: 3px solid var(--scan); z-index: 12; pointer-events: none; animation: ping .6s ease-out forwards;
@@ -120,6 +127,7 @@
 </style>
 </head>
 <body>
+<div id="picView"><img id="picImg" alt="Last photo sent"><div id="picInfo"></div></div>
 <div id="face">
   <div id="lcdPanel" class="abs">
     <div id="status"><span id="st2nd" class="off">2ND</span><span>DEG</span><span class="right"><span id="stBusy"></span><span id="stUp" class="off">&#9650;</span><span id="stDn" class="off">&#9660;</span></span></div>
@@ -145,7 +153,7 @@
 /* ================= CONFIG ================= */
 const MODEL = 'claude-opus-5-5';
 const MODEL_LABEL = 'OPUS 5.5';
-const LS = { key: 'scan84.key', effort: 'scan84.effort', last: 'scan84.last', cal: 'scan36.cal' };
+const LS = { key: 'scan84.key', effort: 'scan84.effort', last: 'scan84.last', cal: 'scan36.cal', pic: 'scan36.pic' };
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
@@ -526,7 +534,7 @@ function introLines() {
 const MODE_ROWS = [
   { id: 'key', row: 1, tokens: [{ t: 'EDIT', col: 0, v: 'edit' }, { t: 'DEL', col: 5, v: 'delete' }, { t: 'ALIGN', col: 9, v: 'align' }] },
   { id: 'effort', row: 2, tokens: [{ t: 'LOW', col: 4, v: 'low' }, { t: 'MED', col: 8, v: 'medium' }, { t: 'HIGH', col: 12, v: 'high' }] },
-  { id: 'misc', row: 3, tokens: [{ t: 'LAST ANS', col: 0, v: 'ans' }, { t: 'EXIT', col: 10, v: 'exit' }] },
+  { id: 'misc', row: 3, tokens: [{ t: 'ANS', col: 0, v: 'ans' }, { t: 'PIC', col: 4, v: 'pic' }, { t: 'OFF', col: 8, v: 'off' }, { t: 'EXIT', col: 12, v: 'exit' }] },
 ];
 
 const ALIGN_TEXT = {
@@ -639,6 +647,30 @@ function showAns() {
   try { last = JSON.parse(store.get(LS.last) || 'null'); } catch {}
   if (last) showAnswer(last); else showError('NO ANS', 'Nothing solved yet.');
 }
+
+/* ================= LAST PICTURE VIEWER =================
+   Full-screen, full-colour view of the exact JPEG last sent to Claude. Lift the plate to see it. */
+const picView = document.getElementById('picView');
+function showPic() {
+  const url = store.get(LS.pic);
+  if (!url) return showError('NO PIC', 'No picture yet. Scan first.');
+  const img = document.getElementById('picImg');
+  img.onload = () => {
+    const kb = Math.round((url.length - url.indexOf(',') - 1) * 3 / 4 / 1024);
+    document.getElementById('picInfo').textContent =
+      img.naturalWidth + ' × ' + img.naturalHeight + ' px · ' + kb + ' KB · tap to close';
+  };
+  img.src = url;
+  state = 'pic';
+  picView.classList.add('show');
+}
+function closePic() {
+  picView.classList.remove('show');
+  document.getElementById('picImg').removeAttribute('src');
+  state = 'mode';
+  render();
+}
+picView.addEventListener('pointerup', e => { e.preventDefault(); closePic(); });
 
 /* ================= ALIGNMENT ================= */
 const alignLayer = document.getElementById('alignLayer');
@@ -802,6 +834,8 @@ function modeKey(k) {
     else if (tok.v === 'delete') store.del(LS.key);
     else if (tok.v === 'align') startAlign();
     else if (tok.v === 'ans') showAns();
+    else if (tok.v === 'pic') showPic();
+    else if (tok.v === 'off') { prevState = 'home'; homeLines = introLines(); state = 'off'; }
     else if (tok.v === 'exit') goHome(false);
   } else if (k === 'clear' || k === 'mode') {
     goHome(false);
@@ -812,6 +846,7 @@ function modeKey(k) {
 
 function handle(k) {
   if (state === 'keyentry') return;
+  if (state === 'pic') { closePic(); return; }
   if (state === 'off') { if (k === 'on') state = prevState === 'off' ? 'home' : prevState; return; }
 
   const sec = second;
@@ -1037,7 +1072,9 @@ async function scan() {
     const shot = await captureFrame(ac.signal);
     solveImg = ditherPreview(shot);
     state = 'solving';
-    const b64 = shot.toDataURL('image/jpeg', 0.85).split(',')[1];
+    const url = shot.toDataURL('image/jpeg', 0.85);
+    store.del(LS.pic); store.set(LS.pic, url);                        // saved before solving, so failed scans can be checked too
+    const b64 = url.split(',')[1];
     const result = await callClaude(b64, ac.signal, true);
     store.set(LS.last, JSON.stringify(result));
     showAnswer(result);
@@ -1082,7 +1119,8 @@ function windowTap() {
 }
 function windowHold() {
   if (busy) { abortReason = 'clear'; busy.abort(); return; }
-  if (state === 'mode') goHome(false);
+  if (state === 'off') goHome(false);                 // any touch wakes it
+  else if (state === 'mode') goHome(false);
   else if (state !== 'keyentry' && state !== 'align') openMode();
 }
 lcdPanel.addEventListener('pointerdown', e => {
@@ -1117,6 +1155,8 @@ function endGesture(e) {
   else if (state === 'mode') {                       // one swipe = one step in the menu
     const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
     modeKey(dir);
+  } else if (state === 'answer' && Math.abs(dx) > 40 && Math.abs(dx) > 2 * Math.abs(dy)) {
+    handle(dx < 0 ? 'left' : 'right');               // sideways swipe: left = jump to top, right = jump to end
   }
   render();
 }
