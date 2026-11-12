@@ -110,13 +110,18 @@
     color: #fff; font-size: 15px; font-weight: 700; display: none; padding: 0 16px; text-shadow: 0 1px 3px #000;
   }
   #alignMsg.show { display: block; }
+  /* last-photo viewer, drawn inside the LCD window */
   #picView {
-    position: fixed; inset: 0; z-index: 20; background: #000; display: none;
-    flex-direction: column; align-items: center; justify-content: center;
+    position: absolute; inset: 0; z-index: 5; background: var(--lcd); display: none;
+    overflow: hidden; pointer-events: none;           /* window gestures still go to #lcdPanel */
   }
-  #picView.show { display: flex; }
-  #picView img { max-width: 100%; max-height: calc(100% - 44px); object-fit: contain; }
-  #picView div { color: #ccc; font-size: 13px; padding: 10px 16px; text-align: center; }
+  #picView.show { display: block; }
+  #picImg { position: absolute; left: 8%; top: 4%; height: 92%; width: auto; image-rendering: auto;
+    border: 1px solid var(--ink); }
+  #picInfo { position: absolute; right: 6%; top: 50%; transform: translateY(-50%); text-align: right;
+    color: var(--ink); font: 700 13px/1.35 ui-monospace, "Courier New", monospace; white-space: pre; }
+  #picView.zoom #picImg { left: 0; top: 0; width: 100%; height: auto; border: 0; }
+  #picView.zoom #picInfo { display: none; }
   .ping {
     position: fixed; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
     border: 3px solid var(--scan); z-index: 12; pointer-events: none; animation: ping .6s ease-out forwards;
@@ -127,9 +132,9 @@
 </style>
 </head>
 <body>
-<div id="picView"><img id="picImg" alt="Last photo sent"><div id="picInfo"></div></div>
 <div id="face">
   <div id="lcdPanel" class="abs">
+    <div id="picView"><img id="picImg" alt="Last photo sent"><div id="picInfo"></div></div>
     <div id="status"><span id="st2nd" class="off">2ND</span><span>DEG</span><span class="right"><span id="stBusy"></span><span id="stUp" class="off">&#9650;</span><span id="stDn" class="off">&#9660;</span></span></div>
     <canvas id="lcd" aria-label="Calculator screen"></canvas>
     <div class="entry" id="entry">
@@ -653,28 +658,40 @@ function showAns() {
 }
 
 /* ================= LAST PICTURE VIEWER =================
-   Full-screen, full-colour view of the exact JPEG last sent to Claude. Lift the plate to see it. */
-const picView = document.getElementById('picView');
+   Shows the exact JPEG last sent to Claude inside the LCD window, in colour.
+   Whole photo first; tap = zoom to full width (swipe up/down to pan) and back; hold = close. */
+const picView = document.getElementById('picView'), picImg = document.getElementById('picImg');
+let picPan = 0;
 function showPic() {
   const url = store.get(LS.pic);
   if (!url) return showError('NO PIC', 'No picture yet. Scan first.');
-  const img = document.getElementById('picImg');
-  img.onload = () => {
+  picImg.onload = () => {
     const kb = Math.round((url.length - url.indexOf(',') - 1) * 3 / 4 / 1024);
     document.getElementById('picInfo').textContent =
-      img.naturalWidth + ' × ' + img.naturalHeight + ' px · ' + kb + ' KB · tap to close';
+      'LAST PIC\n' + picImg.naturalWidth + 'x' + picImg.naturalHeight + '\n' + kb + ' KB\nTAP:ZOOM\nHOLD:BACK';
   };
-  img.src = url;
+  picImg.src = url;
+  picPan = 0; picImg.style.transform = '';
+  picView.classList.remove('zoom');
   state = 'pic';
   picView.classList.add('show');
 }
+function picZoom() {
+  picPan = 0; picImg.style.transform = '';
+  picView.classList.toggle('zoom');
+}
+function picPanBy(dy) {                              // only meaningful when zoomed
+  if (!picView.classList.contains('zoom')) return;
+  const max = Math.max(0, picImg.clientHeight - picView.clientHeight);
+  picPan = Math.min(max, Math.max(0, picPan + dy));
+  picImg.style.transform = 'translateY(' + (-picPan) + 'px)';
+}
 function closePic() {
-  picView.classList.remove('show');
-  document.getElementById('picImg').removeAttribute('src');
+  picView.classList.remove('show', 'zoom');
+  picImg.removeAttribute('src');
   state = 'mode';
   render();
 }
-picView.addEventListener('pointerup', e => { e.preventDefault(); closePic(); });
 
 /* ================= ALIGNMENT ================= */
 const alignLayer = document.getElementById('alignLayer');
@@ -850,7 +867,12 @@ function modeKey(k) {
 
 function handle(k) {
   if (state === 'keyentry') return;
-  if (state === 'pic') { closePic(); return; }
+  if (state === 'pic') {
+    if (k === 'up' || k === 'down') picPanBy(k === 'down' ? 30 : -30);
+    else if (k === 'enter') picZoom();
+    else closePic();
+    return;
+  }
   if (state === 'off') { if (k === 'on') state = prevState === 'off' ? 'home' : prevState; return; }
 
   const sec = second;
@@ -1126,11 +1148,13 @@ function windowTap() {
       break;
     case 'answer': case 'error': goHome(true); break;
     case 'mode': modeKey('enter'); break;
+    case 'pic': picZoom(); break;
   }
 }
 function windowHold() {
   if (busy) { abortReason = 'clear'; busy.abort(); return; }
   if (state === 'off') goHome(false);                 // any touch wakes it
+  else if (state === 'pic') closePic();               // back to the menu
   else if (state === 'mode') goHome(false);
   else if (state !== 'keyentry' && state !== 'align') openMode();
 }
@@ -1153,6 +1177,8 @@ lcdPanel.addEventListener('pointermove', e => {
     const step = Math.max(14, lcdPanel.clientHeight / 5);
     while (Math.abs(G.acc) >= step) { handle(G.acc > 0 ? 'down' : 'up'); G.acc -= Math.sign(G.acc) * step; }
     render();
+  } else if (G.moved && state === 'pic') {
+    picPanBy(G.last.y - y);                           // drag the zoomed photo up/down
   }
   G.last = { x, y };
 });
