@@ -438,19 +438,20 @@ function layout() {
   root.setProperty('--caph', ((P.holeH + 1.2) * sy).toFixed(1) + 'px');
   root.setProperty('--kfs', (2.6 * sm).toFixed(1) + 'px');
 
+  const kpx = cal.kpx || 1, kpy = cal.kpy || 1;   // key-spacing correction from alignment step 4
   for (const { el, row, col } of keyEls) {
-    const cx = X((col - 1) * P.pitchX), cy = Y((row - 1) * P.pitchY);
-    const w = P.pitchX * sx, h = P.pitchY * sy;
+    const cx = X((col - 1) * P.pitchX * kpx), cy = Y((row - 1) * P.pitchY * kpy);
+    const w = P.pitchX * kpx * sx, h = P.pitchY * kpy * sy;
     Object.assign(el.style, { left: (cx - w / 2) + 'px', top: (cy - h / 2) + 'px', width: w + 'px', height: h + 'px' });
   }
   for (const { el, row, col } of lblEls) {
-    el.style.left = X((col - 1) * P.pitchX) + 'px';
-    el.style.top = Y((row - 1) * P.pitchY - P.holeH / 2 - P.lblGap) + 'px';
+    el.style.left = X((col - 1) * P.pitchX * kpx) + 'px';
+    el.style.top = Y((row - 1) * P.pitchY * kpy - P.holeH / 2 - P.lblGap) + 'px';
     el.style.fontSize = (P.lblSize * sm) + 'px';
   }
   const d = P.dpad;
   Object.assign(dpadEl.style, {
-    left: X(d.cx - d.rx) + 'px', top: Y(d.cy - d.ry) + 'px', width: (2 * d.rx * sx) + 'px', height: (2 * d.ry * sy) + 'px',
+    left: X(d.cx * kpx - d.rx) + 'px', top: Y(d.cy * kpy - d.ry) + 'px', width: (2 * d.rx * sx) + 'px', height: (2 * d.ry * sy) + 'px',
   });
   const arrows = { up: [0, -0.62], down: [0, 0.62], left: [-0.66, 0], right: [0.66, 0] };
   for (const [cls2, [ax, ay]] of Object.entries(arrows)) {
@@ -529,15 +530,17 @@ const MODE_ROWS = [
 ];
 
 const ALIGN_TEXT = {
-  1: ['ALIGN 1/3', 'TAP TOP-LEFT', 'CORNER OF THIS', 'WINDOW'],
-  2: ['ALIGN 2/3', 'TAP BOTTOM-RIGHT', 'CORNER OF THIS', 'WINDOW'],
-  3: ['ALIGN 3/3', 'DRAG TO MOVE', 'KEYS INTO HOLES', 'TAP:SAVE'],
+  1: ['ALIGN 1/4', 'TAP TOP-LEFT', 'CORNER OF THIS', 'WINDOW'],
+  2: ['ALIGN 2/4', 'TAP BOTTOM-RIGHT', 'CORNER OF THIS', 'WINDOW'],
+  3: ['ALIGN 3/4', 'DRAG TO MOVE', 'KEYS INTO HOLES', 'TAP:NEXT'],
+  4: ['SPACING 4/4', 'UP/DOWN:ROWS', 'L/R:COLUMNS', 'TAP:SAVE'],
   bad: ['TRY AGAIN', 'TAP TOP-LEFT', 'CORNER OF THIS', 'WINDOW'],
 };
 const ALIGN_HELP = {
   1: 'With the faceplate on, tap the TOP-LEFT corner of the screen window.',
   2: 'Now tap the BOTTOM-RIGHT corner of the screen window.',
-  3: 'Drag inside the window to move the keys (the screen stays put) until they sit centered in their holes, then tap once to save. Press and hold to start over.',
+  3: 'Drag inside the window to move the keys (the screen stays put) until the TOP rows sit centered in their holes, then tap once.',
+  4: 'Top rows stay fixed. Drag DOWN to spread the rows apart, UP to squeeze them together; LEFT/RIGHT does the same for columns. Tap once to save.',
 };
 // iPhone 12/13/14 (6.1", 390x844 points, 460 ppi) have a known physical scale
 const KNOWN_SCALE = (screen.width === 390 && screen.height === 844) ? IPHONE13_PX_PER_MM : 0;
@@ -683,6 +686,12 @@ function alignCorners(p1, p2) {
   layout();
   return true;
 }
+/* stretch / squeeze the key grid around the top-left key (top rows stay put) */
+function spaceKeys(dkx, dky) {
+  cal.kpx = Math.min(1.25, Math.max(0.75, (cal.kpx || 1) + dkx));
+  cal.kpy = Math.min(1.25, Math.max(0.75, (cal.kpy || 1) + dky));
+  layout();
+}
 /* move only the keypad; the LCD stays put over the screen window */
 function nudgeKeys(dx, dy) {
   cal.ox += dx; cal.oy += dy; cal.lx -= dx; cal.ly -= dy;
@@ -708,6 +717,12 @@ alignLayer.addEventListener('pointermove', e => {
   if (Math.hypot(x - AL.start.x, y - AL.start.y) > 8) { AL.moved = true; clearTimeout(AL.hold); }
   if (align.step === 3 && AL.moved) {     // drag (half speed) moves only the keys
     nudgeKeys((x - AL.last.x) * 0.5, (y - AL.last.y) * 0.5);
+  } else if (align.step === 4 && AL.moved) {
+    // drag changes key spacing; the axis follows the dominant direction of the whole drag.
+    // The bottom row / right column moves at half the finger's speed.
+    const horiz = Math.abs(x - AL.start.x) > Math.abs(y - AL.start.y);
+    if (horiz) spaceKeys((x - AL.last.x) * 0.5 / (4 * P.pitchX * cal.sx), 0);
+    else spaceKeys(0, (y - AL.last.y) * 0.5 / (8 * P.pitchY * cal.sy));
   }
   AL.last = { x, y };
 });
@@ -725,6 +740,8 @@ alignLayer.addEventListener('pointerup', e => {
     if (alignCorners(align.p1, { x, y })) setAlignStep(3);
     else { align.bad = true; setAlignStep(1); }
   } else if (align.step === 3 && !wasDrag) {
+    buzz(); setAlignStep(4);
+  } else if (align.step === 4 && !wasDrag) {
     buzz(); finishAlign(true);
   }
   render();
@@ -733,8 +750,9 @@ alignLayer.addEventListener('pointercancel', () => { clearTimeout(AL.hold); AL.s
 function alignKey(k, sec) {   // physical-key fallback (plate off / desktop)
   const n = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[k];
   if (n) {
-    if (sec) { cal.lx += n[0]; cal.ly += n[1]; layout(); } else nudgeKeys(n[0], n[1]);
-  } else if (k === 'enter') finishAlign(true);
+    if (align.step === 4) spaceKeys(n[0] * 0.003, n[1] * 0.003);
+    else if (sec) { cal.lx += n[0]; cal.ly += n[1]; layout(); } else nudgeKeys(n[0], n[1]);
+  } else if (k === 'enter') { if (align.step === 3) setAlignStep(4); else finishAlign(true); }
   else if (k === 'clear') { cal = { ...align.backup }; layout(); align.p1 = null; setAlignStep(1); }
   else if (k === 'mode') finishAlign(false);
 }
@@ -800,7 +818,7 @@ function handle(k) {
   if (k === '2nd') { second = !second; return; }
   second = false;
 
-  if (state === 'align') { if (align && align.step === 3) alignKey(k, sec); return; }
+  if (state === 'align') { if (align && align.step >= 3) alignKey(k, sec); return; }
 
   if (busy) {
     if (k === 'on') { abortReason = 'break'; busy.abort(); }
