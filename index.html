@@ -1,0 +1,1041 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SCAN-36X">
+<title>SCAN-36X Pro</title>
+<style>
+  :root {
+    --face: #26272b;
+    --lcd: #b3b8a6;
+    --ink: #1c2316;
+    --key-dark: #33353a;
+    --key-dark-edge: #141518;
+    --key-num: #ececee;
+    --key-num-edge: #9d9ea4;
+    --key-op: #c3c6cc;
+    --key-op-edge: #85888f;
+    --key-2nd: #5ba8e3;
+    --key-2nd-edge: #2d6d9f;
+    --scan: #f2c14e;
+    --scan-edge: #a07a22;
+    --lbl: #d6d6d6;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+  body {
+    font-family: "Helvetica Neue", Arial, sans-serif;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    touch-action: none; overscroll-behavior: none;
+  }
+  #face {
+    position: fixed; inset: 0;
+    background: radial-gradient(120% 80% at 50% 0%, #303136, var(--face) 60%, #1d1e21);
+  }
+  .abs { position: absolute; }
+
+  /* brand + 2nd labels: printed on the real plate, drawn here for use without it */
+  .brand { color: #e8e8e8; font-weight: 700; white-space: nowrap; transform: translate(-50%, -50%); }
+  .brand b { color: var(--scan); }
+  .lbl2 {
+    color: var(--lbl); font-weight: 600; white-space: nowrap; line-height: 1;
+    transform: translate(-50%, -100%);
+  }
+
+  /* LCD */
+  #lcdPanel {
+    background: var(--lcd); border-radius: 2px; overflow: hidden;
+    box-shadow: inset 2px 2px 8px rgba(0,0,0,.35);
+  }
+  #status {
+    position: absolute; display: flex; gap: .8em; align-items: center;
+    color: var(--ink); font-weight: 700; letter-spacing: .03em; line-height: 1;
+  }
+  #status .on { opacity: 1; } #status .off { opacity: 0; }
+  #status .right { margin-left: auto; display: flex; gap: .5em; }
+  #lcd { position: absolute; display: block; }
+  .entry {
+    position: absolute; inset: 0; display: none; flex-direction: column; justify-content: center; gap: 4px;
+    padding: 6px 8px; background: var(--lcd); color: var(--ink);
+    font-family: ui-monospace, "Courier New", monospace; font-size: 12px; font-weight: 700;
+  }
+  .entry.show { display: flex; }
+  .entry input {
+    width: 100%; font: inherit; font-size: 13px; padding: 4px 5px;
+    background: #c9cdbd; color: var(--ink); border: 2px solid var(--ink); border-radius: 2px; outline: none;
+    user-select: text; -webkit-user-select: text;
+  }
+  .entry .row { display: flex; gap: 6px; }
+  .entry button {
+    flex: 1; font: inherit; padding: 4px 0; border: 2px solid var(--ink); border-radius: 2px;
+    background: transparent; color: var(--ink);
+  }
+  .entry button.primary { background: var(--ink); color: var(--lcd); }
+
+  /* keys: the button is the full touch cell; .cap is the visible key top under the plate hole */
+  .key {
+    position: absolute; border: 0; padding: 0; margin: 0; background: transparent;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .cap {
+    width: var(--capw); height: var(--caph); border-radius: calc(var(--caph) * .28);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: var(--kfs); line-height: 1; white-space: nowrap; letter-spacing: -.01em;
+    color: #f2f2f2; background: var(--key-dark);
+    box-shadow: 0 2px 0 var(--key-dark-edge), inset 0 1px 0 rgba(255,255,255,.12);
+    transition: transform 40ms, filter 40ms;
+  }
+  .key.down .cap { transform: translateY(1px); filter: brightness(.8); }
+  .cap.num { background: var(--key-num); color: #1d1e22; font-size: calc(var(--kfs) * 1.25); box-shadow: 0 2px 0 var(--key-num-edge); }
+  .cap.op { background: var(--key-op); color: #1d1e22; font-size: calc(var(--kfs) * 1.15); box-shadow: 0 2px 0 var(--key-op-edge); }
+  .cap.second { background: var(--key-2nd); color: #0e1c29; box-shadow: 0 2px 0 var(--key-2nd-edge); }
+  .cap.scan { background: var(--scan); color: #2a1f05; box-shadow: 0 2px 0 var(--scan-edge), 0 0 8px rgba(242,193,78,.35); }
+  .cap sup { font-size: .65em; line-height: 0; }
+
+  /* round arrow pad */
+  #dpad { position: absolute; border-radius: 50%; background: #1a1b1e; }
+  #dpad .arr { position: absolute; color: #e6e6e6; transform: translate(-50%, -50%); line-height: 1; pointer-events: none; }
+  #dpad.down-up .up, #dpad.down-down .down, #dpad.down-left .left, #dpad.down-right .right { color: var(--scan); }
+
+  /* alignment */
+  #alignLayer { position: fixed; inset: 0; z-index: 10; display: none; }
+  #alignLayer.show { display: block; }
+  #alignMsg {
+    position: fixed; left: 0; right: 0; bottom: 18%; text-align: center; z-index: 11; pointer-events: none;
+    color: #fff; font-size: 15px; font-weight: 700; display: none; padding: 0 16px; text-shadow: 0 1px 3px #000;
+  }
+  #alignMsg.show { display: block; }
+  .ping {
+    position: fixed; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
+    border: 3px solid var(--scan); z-index: 12; pointer-events: none; animation: ping .6s ease-out forwards;
+  }
+  @keyframes ping { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+
+  #cam { position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="face">
+  <div id="lcdPanel" class="abs">
+    <div id="status"><span id="st2nd" class="off">2ND</span><span>DEG</span><span class="right"><span id="stBusy"></span><span id="stUp" class="off">&#9650;</span><span id="stDn" class="off">&#9660;</span></span></div>
+    <canvas id="lcd" aria-label="Calculator screen"></canvas>
+    <div class="entry" id="entry">
+      <div class="row" style="align-items:center"><span>API KEY:</span></div>
+      <input id="keyInput" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="sk-ant-...">
+      <div class="row">
+        <button id="keyCancel">CANCEL</button>
+        <button id="keySave" class="primary">SAVE</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="alignLayer"></div>
+<div id="alignMsg"></div>
+<video id="cam" playsinline muted autoplay></video>
+
+<script>
+(() => {
+'use strict';
+
+/* ================= CONFIG ================= */
+const MODEL = 'claude-opus-5-5';
+const MODEL_LABEL = 'OPUS 5.5';
+const LS = { key: 'scan84.key', effort: 'scan84.effort', last: 'scan84.last', cal: 'scan36.cal' };
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+
+const SYSTEM_PROMPT = `You are the solver inside SCAN-36X, a phone app styled like a scientific calculator. The user photographs a homework problem or question (any subject: math, science, history, language, multiple choice, word problems, etc.) and you solve it.
+
+Find the question in the image. If several are visible, solve the one that is most central/prominent, or all parts if they belong to one multi-part problem.
+
+Your reply is shown on a tiny 16-character-wide, 4-line monochrome calculator screen, so reply in EXACTLY this plain-text format and nothing else:
+
+ANSWER: <the final answer, as short as possible>
+STEPS:
+<one short step per line>
+
+Rules:
+- ANSWER is the final result only (e.g. "x=4", "B) 1789", "12.5 m/s^2"). For multiple choice give the letter and the choice.
+- STEPS: concise reasoning, ideally 3-10 lines, each under 60 characters. Do not number them or use bullets.
+- Plain ASCII calculator notation only: ^ for powers, sqrt(), pi, *, /, <=, >=, !=. No LaTeX, no markdown, no emoji.
+- If the photo has no readable question, reply "ANSWER: NO PROBLEM FOUND" and use STEPS to briefly say what you see and how to retake the photo.`;
+
+/* ================= PHYSICAL GEOMETRY (millimetres) =================
+   Measured from the TI-36X Pro front plate. Origin = centre of the top-left
+   key hole (2nd). +x right, +y down. Alignment taps rescale all of this. */
+const P = {
+  pitchX: 12.75, pitchY: 10.45,          // key-hole spacing
+  holeW: 10.4, holeH: 6.4,               // key-hole opening
+  lcd: { x: -5.6, y: -36.2, w: 59, h: 24.4 },   // screen window opening
+  dpad: { cx: 45.4, cy: 2.6, rx: 9.2, ry: 6.2 }, // round arrow-pad opening
+  lblGap: 1.0, lblSize: 2.3,             // printed 2nd labels above holes
+};
+const IPHONE13_PX_PER_MM = 390 / 64.6;   // CSS px per mm on an iPhone 13
+
+/* Key holes: [row, col, id, key-top label, 2nd label printed on plate, style] */
+const KEYS = [
+  [1, 1, '2nd', '2nd', '', 'second'], [1, 2, 'mode', 'mode', 'quit', ''], [1, 3, 'del', 'delete', 'insert', ''],
+  [2, 1, 'math', 'math', 'd/dx', ''], [2, 2, 'scan', 'SCAN', 'matrix', 'scan'], [2, 3, 'data', 'data', 'stat-reg/distr', ''],
+  [3, 1, 'log', 'log', '∫dx', ''], [3, 2, 'ln', 'ln', 'vector', ''], [3, 3, 'prb', 'prb', 'random', ''], [3, 4, 'ee', 'x10<sup>n</sup>', 'expr-eval', ''], [3, 5, 'clear', 'clear', '', ''],
+  [4, 1, 'pi', 'π e i', 'complex', ''], [4, 2, 'sin', 'sin', 'num-solv', ''], [4, 3, 'cos', 'cos', 'poly-solv', ''], [4, 4, 'tan', 'tan', 'sys-solv', ''], [4, 5, 'div', '÷', '%', 'op'],
+  [5, 1, 'pow', '^', '<sup>x</sup>√', ''], [5, 2, 'inv', 'x<sup>-1</sup>', '1/□', ''], [5, 3, 'lp', '(', 'constants', ''], [5, 4, 'rp', ')', 'op', ''], [5, 5, 'mul', '×', 'set op', 'op'],
+  [6, 1, 'sq', 'x<sup>2</sup>', '√', ''], [6, 2, '7', '7', '□□/□', 'num'], [6, 3, '8', '8', 'convert', 'num'], [6, 4, '9', '9', 'base n', 'num'], [6, 5, 'sub', '−', '◀◐', 'op'],
+  [7, 1, 'xyz', 'xyzt', 'clear var', ''], [7, 2, '4', '4', 'D', 'num'], [7, 3, '5', '5', 'E', 'num'], [7, 4, '6', '6', 'F', 'num'], [7, 5, 'add', '+', '◐▶', 'op'],
+  [8, 1, 'sto', 'sto→', 'recall', ''], [8, 2, '1', '1', 'A', 'num'], [8, 3, '2', '2', 'B', 'num'], [8, 4, '3', '3', 'C', 'num'], [8, 5, 'tog', '◀▶', 'f◀▶d', 'op'],
+  [9, 1, 'on', 'on', 'off', ''], [9, 2, '0', '0', 'reset', 'num'], [9, 3, 'dot', '.', ',', 'num'], [9, 4, 'neg', '(−)', 'answer', 'num'], [9, 5, 'enter', 'enter', '', 'op'],
+];
+
+function defaultCal() {
+  const s = IPHONE13_PX_PER_MM;
+  const centreMm = (-P.holeW / 2 + 4 * P.pitchX + P.holeW / 2) / 2;
+  return { ox: window.innerWidth / 2 - centreMm * s, oy: (-P.lcd.y + 8) * s, sx: s, sy: s, lx: 0, ly: 0, saved: false };
+}
+let cal = (() => { try { const c = JSON.parse(store.get(LS.cal) || 'null'); if (c && c.sx) return c; } catch {} return defaultCal(); })();
+const X = mm => cal.ox + mm * cal.sx;
+const Y = mm => cal.oy + mm * cal.sy;
+
+/* ================= 5x7 PIXEL FONT ================= */
+const FONT_SRC = {
+' ':'00000,00000,00000,00000,00000,00000,00000',
+'!':'00100,00100,00100,00100,00100,00000,00100',
+'"':'01010,01010,01010,00000,00000,00000,00000',
+'#':'01010,01010,11111,01010,11111,01010,01010',
+'$':'00100,01111,10100,01110,00101,11110,00100',
+'%':'11000,11001,00010,00100,01000,10011,00011',
+'&':'01100,10010,10100,01000,10101,10010,01101',
+"'":'00100,00100,01000,00000,00000,00000,00000',
+'(':'00010,00100,01000,01000,01000,00100,00010',
+')':'01000,00100,00010,00010,00010,00100,01000',
+'*':'00000,00100,10101,01110,10101,00100,00000',
+'+':'00000,00100,00100,11111,00100,00100,00000',
+',':'00000,00000,00000,00000,01100,00100,01000',
+'-':'00000,00000,00000,11111,00000,00000,00000',
+'.':'00000,00000,00000,00000,00000,01100,01100',
+'/':'00000,00001,00010,00100,01000,10000,00000',
+'0':'01110,10001,10011,10101,11001,10001,01110',
+'1':'00100,01100,00100,00100,00100,00100,01110',
+'2':'01110,10001,00001,00010,00100,01000,11111',
+'3':'11111,00010,00100,00010,00001,10001,01110',
+'4':'00010,00110,01010,10010,11111,00010,00010',
+'5':'11111,10000,11110,00001,00001,10001,01110',
+'6':'00110,01000,10000,11110,10001,10001,01110',
+'7':'11111,00001,00010,00100,01000,01000,01000',
+'8':'01110,10001,10001,01110,10001,10001,01110',
+'9':'01110,10001,10001,01111,00001,00010,01100',
+':':'00000,01100,01100,00000,01100,01100,00000',
+';':'00000,01100,01100,00000,01100,00100,01000',
+'<':'00010,00100,01000,10000,01000,00100,00010',
+'=':'00000,00000,11111,00000,11111,00000,00000',
+'>':'01000,00100,00010,00001,00010,00100,01000',
+'?':'01110,10001,00001,00010,00100,00000,00100',
+'@':'01110,10001,00001,01101,10101,10101,01110',
+'A':'01110,10001,10001,11111,10001,10001,10001',
+'B':'11110,10001,10001,11110,10001,10001,11110',
+'C':'01110,10001,10000,10000,10000,10001,01110',
+'D':'11100,10010,10001,10001,10001,10010,11100',
+'E':'11111,10000,10000,11110,10000,10000,11111',
+'F':'11111,10000,10000,11110,10000,10000,10000',
+'G':'01110,10001,10000,10111,10001,10001,01111',
+'H':'10001,10001,10001,11111,10001,10001,10001',
+'I':'01110,00100,00100,00100,00100,00100,01110',
+'J':'00111,00010,00010,00010,00010,10010,01100',
+'K':'10001,10010,10100,11000,10100,10010,10001',
+'L':'10000,10000,10000,10000,10000,10000,11111',
+'M':'10001,11011,10101,10101,10001,10001,10001',
+'N':'10001,10001,11001,10101,10011,10001,10001',
+'O':'01110,10001,10001,10001,10001,10001,01110',
+'P':'11110,10001,10001,11110,10000,10000,10000',
+'Q':'01110,10001,10001,10001,10101,10010,01101',
+'R':'11110,10001,10001,11110,10100,10010,10001',
+'S':'01111,10000,10000,01110,00001,00001,11110',
+'T':'11111,00100,00100,00100,00100,00100,00100',
+'U':'10001,10001,10001,10001,10001,10001,01110',
+'V':'10001,10001,10001,10001,10001,01010,00100',
+'W':'10001,10001,10001,10101,10101,10101,01010',
+'X':'10001,10001,01010,00100,01010,10001,10001',
+'Y':'10001,10001,10001,01010,00100,00100,00100',
+'Z':'11111,00001,00010,00100,01000,10000,11111',
+'[':'01110,01000,01000,01000,01000,01000,01110',
+'\\':'00000,10000,01000,00100,00010,00001,00000',
+']':'01110,00010,00010,00010,00010,00010,01110',
+'^':'00100,01010,10001,00000,00000,00000,00000',
+'_':'00000,00000,00000,00000,00000,00000,11111',
+'`':'01000,00100,00010,00000,00000,00000,00000',
+'a':'00000,00000,01110,00001,01111,10001,01111',
+'b':'10000,10000,10110,11001,10001,10001,11110',
+'c':'00000,00000,01110,10000,10000,10001,01110',
+'d':'00001,00001,01101,10011,10001,10001,01111',
+'e':'00000,00000,01110,10001,11111,10000,01110',
+'f':'00110,01001,01000,11100,01000,01000,01000',
+'g':'00000,01111,10001,10001,01111,00001,01110',
+'h':'10000,10000,10110,11001,10001,10001,10001',
+'i':'00100,00000,01100,00100,00100,00100,01110',
+'j':'00010,00000,00110,00010,00010,10010,01100',
+'k':'10000,10000,10010,10100,11000,10100,10010',
+'l':'01100,00100,00100,00100,00100,00100,01110',
+'m':'00000,00000,11010,10101,10101,10001,10001',
+'n':'00000,00000,10110,11001,10001,10001,10001',
+'o':'00000,00000,01110,10001,10001,10001,01110',
+'p':'00000,00000,11110,10001,11110,10000,10000',
+'q':'00000,00000,01101,10011,01111,00001,00001',
+'r':'00000,00000,10110,11001,10000,10000,10000',
+'s':'00000,00000,01110,10000,01110,00001,11110',
+'t':'01000,01000,11100,01000,01000,01001,00110',
+'u':'00000,00000,10001,10001,10001,10011,01101',
+'v':'00000,00000,10001,10001,10001,01010,00100',
+'w':'00000,00000,10001,10001,10101,10101,01010',
+'x':'00000,00000,10001,01010,00100,01010,10001',
+'y':'00000,00000,10001,10001,01111,00001,01110',
+'z':'00000,00000,11111,00010,00100,01000,11111',
+'{':'00010,00100,00100,01000,00100,00100,00010',
+'|':'00100,00100,00100,00100,00100,00100,00100',
+'}':'01000,00100,00100,00010,00100,00100,01000',
+'~':'00000,00000,01000,10101,00010,00000,00000',
+'√':'00111,00100,00100,00100,10100,01100,00100', // √
+'π':'00000,11111,01010,01010,01010,01010,10011', // π
+'²':'01100,10010,00100,01000,11110,00000,00000', // ²
+'³':'11100,00010,01100,00010,11100,00000,00000', // ³
+'θ':'01110,10001,10001,11111,10001,10001,01110', // θ
+'≤':'00010,00100,01000,00100,00010,00000,11111', // ≤
+'≥':'01000,00100,00010,00100,01000,00000,11111', // ≥
+'≠':'00000,00001,11111,00100,11111,10000,00000', // ≠
+'°':'01100,10010,10010,01100,00000,00000,00000', // °
+'±':'00100,00100,11111,00100,00100,00000,11111', // ±
+'→':'00000,00100,00010,11111,00010,00100,00000', // →
+'←':'00000,00100,01000,11111,01000,00100,00000', // ←
+'▲':'00000,00100,01110,11111,00000,00000,00000', // ▲
+'▼':'00000,00000,11111,01110,00100,00000,00000', // ▼
+};
+const GLYPHS = {};
+for (const [ch, src] of Object.entries(FONT_SRC)) {
+  GLYPHS[ch] = Uint8Array.from(src.replace(/,/g, ''), c => c === '1' ? 1 : 0);
+}
+
+const REPL = {
+  '×':'*', '⋅':'*', '·':'*', '∙':'*', '÷':'/', '−':'-', '–':'-', '—':'-',
+  '‘':"'", '’':"'", '“':'"', '”':'"', '…':'...', ' ':' ', ' ':' ', '\t':' ',
+  '∞':'inf', 'Δ':'delta ', '≈':'~', '⇒':'→', '⟹':'→', '′':"'",
+  '⁰':'^0', '¹':'^1', '⁴':'^4', '⁵':'^5', '⁶':'^6', '⁷':'^7', '⁸':'^8', '⁹':'^9', '⁻':'^-',
+  '•':'-', 'α':'a', 'β':'b', 'λ':'L', 'μ':'u', 'Σ':'sum', 'σ':'s', '∠':'angle ',
+};
+function cleanText(s) {
+  s = String(s ?? '')
+    .replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, '($1)/($2)')
+    .replace(/\\sqrt\{([^{}]*)\}/g, '√($1)')
+    .replace(/\\(cdot|times)/g, '*').replace(/\\div/g, '/').replace(/\\pi/g, 'π')
+    .replace(/\\(le|leq)\b/g, '≤').replace(/\\(ge|geq)\b/g, '≥').replace(/\\(ne|neq)\b/g, '≠')
+    .replace(/\\theta/g, 'θ').replace(/\\(left|right)/g, '').replace(/\\[a-zA-Z]+/g, '')
+    .replace(/\*\*|__|`|\$/g, '').replace(/[{}]/g, m => (m === '{' ? '(' : ')'));
+  let out = '';
+  for (const ch of s) {
+    if (REPL[ch] !== undefined) { out += REPL[ch]; continue; }
+    if (GLYPHS[ch]) { out += ch; continue; }
+    const base = ch.normalize('NFD').replace(/[̀-ͯ]/g, '');
+    if (base && [...base].every(c => GLYPHS[c])) { out += base; continue; }
+    if (/\s/.test(ch)) { out += ' '; continue; }
+    out += '?';
+  }
+  return out.replace(/ {2,}/g, ' ').trim();
+}
+
+/* ================= LCD FRAMEBUFFER (96 x 31, 4 lines x 16 chars) ================= */
+const W = 96, H = 31, COLS = 16, ROWS = 4;
+const buf = new Uint8Array(W * H);
+const prev = new Uint8Array(W * H);
+const canvas = document.getElementById('lcd');
+const ctx = canvas.getContext('2d');
+let S = 4, forcePaint = true;
+
+function px(x, y, v = 1) { if (x >= 0 && x < W && y >= 0 && y < H) buf[y * W + x] = v; }
+function cls() { buf.fill(0); }
+function drawChar(col, row, ch, inv = false) {
+  const x0 = col * 6, y0 = row * 8;
+  if (inv) for (let y = 0; y < 8; y++) for (let x = 0; x < 6; x++) px(x0 + x, y0 + y, 1);
+  const g = GLYPHS[ch] || GLYPHS['?'];
+  for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++) if (g[r * 5 + c]) px(x0 + c, y0 + r, inv ? 0 : 1);
+}
+function drawText(col, row, str, inv = false) {
+  let c = col;
+  for (const ch of str) { if (c >= COLS) break; drawChar(c++, row, ch, inv); }
+}
+function paint() {
+  let dirty = forcePaint;
+  if (!dirty) for (let i = 0; i < buf.length; i++) if (buf[i] !== prev[i]) { dirty = true; break; }
+  if (!dirty) return;
+  forcePaint = false; prev.set(buf);
+  const gap = Math.max(1, Math.round(S * 0.1)), sz = S - gap, sh = Math.max(1, Math.round(S * 0.16));
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = 'rgba(40,52,30,0.06)';
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!buf[y * W + x]) ctx.fillRect(x * S, y * S, sz, sz);
+  ctx.fillStyle = 'rgba(28,35,22,0.13)';
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!buf[y * W + x]) continue;
+    if (y + 1 < H && buf[(y + 1) * W + x] && x + 1 < W && buf[y * W + x + 1]) continue;
+    ctx.fillRect(x * S + sh, y * S + sh, sz, sz);
+  }
+  ctx.fillStyle = '#1c2316';
+  const lit = (x, y) => x < W && y < H && buf[y * W + x];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!buf[y * W + x]) continue;
+    ctx.fillRect(x * S, y * S, lit(x + 1, y) ? S : sz, lit(x, y + 1) ? S : sz);
+  }
+}
+
+/* ================= FACE LAYOUT ================= */
+const face = document.getElementById('face');
+const lcdPanel = document.getElementById('lcdPanel');
+const statusEl = document.getElementById('status');
+const keyEls = [];
+const lblEls = [];
+let brandEl, dpadEl;
+
+function buildFace() {
+  brandEl = document.createElement('div');
+  brandEl.className = 'abs brand';
+  brandEl.innerHTML = 'SCAN-36X <b>Pro</b>';
+  face.appendChild(brandEl);
+
+  for (const k of KEYS) {
+    const [row, col, id, label, l2, style] = k;
+    if (l2) {
+      const l = document.createElement('div');
+      l.className = 'abs lbl2'; l.innerHTML = l2;
+      face.appendChild(l); lblEls.push({ el: l, row, col });
+    }
+    const b = document.createElement('button');
+    b.className = 'key'; b.setAttribute('aria-label', id); b.dataset.k = id;
+    b.innerHTML = `<span class="cap ${style}">${label}</span>`;
+    face.appendChild(b); keyEls.push({ el: b, row, col });
+    bindKey(b, () => id);
+  }
+
+  dpadEl = document.createElement('button');
+  dpadEl.id = 'dpad'; dpadEl.className = 'key'; dpadEl.setAttribute('aria-label', 'arrows');
+  dpadEl.innerHTML = '<span class="arr up">&#9650;</span><span class="arr down">&#9660;</span><span class="arr left">&#9664;</span><span class="arr right">&#9654;</span>';
+  face.appendChild(dpadEl);
+  bindKey(dpadEl, e => {
+    const r = dpadEl.getBoundingClientRect();
+    const dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
+    const dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+    const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+    dpadEl.className = 'key down-' + dir;
+    return dir;
+  });
+}
+
+function layout() {
+  const sx = cal.sx, sy = cal.sy, sm = Math.min(sx, sy);
+  const root = document.documentElement.style;
+  root.setProperty('--capw', ((P.holeW + 1.2) * sx).toFixed(1) + 'px');
+  root.setProperty('--caph', ((P.holeH + 1.2) * sy).toFixed(1) + 'px');
+  root.setProperty('--kfs', (2.6 * sm).toFixed(1) + 'px');
+
+  for (const { el, row, col } of keyEls) {
+    const cx = X((col - 1) * P.pitchX), cy = Y((row - 1) * P.pitchY);
+    const w = P.pitchX * sx, h = P.pitchY * sy;
+    Object.assign(el.style, { left: (cx - w / 2) + 'px', top: (cy - h / 2) + 'px', width: w + 'px', height: h + 'px' });
+  }
+  for (const { el, row, col } of lblEls) {
+    el.style.left = X((col - 1) * P.pitchX) + 'px';
+    el.style.top = Y((row - 1) * P.pitchY - P.holeH / 2 - P.lblGap) + 'px';
+    el.style.fontSize = (P.lblSize * sm) + 'px';
+  }
+  const d = P.dpad;
+  Object.assign(dpadEl.style, {
+    left: X(d.cx - d.rx) + 'px', top: Y(d.cy - d.ry) + 'px', width: (2 * d.rx * sx) + 'px', height: (2 * d.ry * sy) + 'px',
+  });
+  const arrows = { up: [0, -0.62], down: [0, 0.62], left: [-0.66, 0], right: [0.66, 0] };
+  for (const [cls2, [ax, ay]] of Object.entries(arrows)) {
+    const a = dpadEl.querySelector('.' + cls2);
+    a.style.left = (50 + ax * 50) + '%'; a.style.top = (50 + ay * 50) + '%'; a.style.fontSize = (2.6 * sm) + 'px';
+  }
+
+  // LCD panel fills the screen window with a 1.5 mm bleed hidden under the plate
+  const L = P.lcd, bleed = 1.5;
+  const pl = X(L.x - bleed) + cal.lx, pt = Y(L.y - bleed) + cal.ly;
+  const pw = (L.w + 2 * bleed) * sx, ph = (L.h + 2 * bleed) * sy;
+  Object.assign(lcdPanel.style, { left: pl + 'px', top: pt + 'px', width: pw + 'px', height: ph + 'px' });
+  // dot matrix: 96 x 31 at ~0.5 mm pitch, indicator row above it
+  const pitch = 0.5 * sm;
+  const cw = W * pitch, ch = H * pitch;
+  const cl = (pw - cw) / 2, ct = (bleed + 6.6) * sy;
+  Object.assign(canvas.style, { left: cl + 'px', top: ct + 'px', width: cw + 'px', height: ch + 'px' });
+  Object.assign(statusEl.style, { left: cl + 'px', width: cw + 'px', top: ((bleed + 2.2) * sy) + 'px', fontSize: (2.3 * sm) + 'px' });
+
+  brandEl.style.left = X(L.x + L.w / 2) + cal.lx + 'px';
+  brandEl.style.top = Math.max(16, Y(L.y - 5) + cal.ly) + 'px';
+  brandEl.style.fontSize = (4.2 * sm) + 'px';
+
+  const dpr = window.devicePixelRatio || 1;
+  S = Math.max(2, Math.round(pitch * dpr));
+  canvas.width = W * S; canvas.height = H * S;
+  forcePaint = true;
+}
+
+/* ================= TEXT HELPERS ================= */
+function wrap(str, width) {
+  const out = [];
+  for (const para of String(str).split('\n')) {
+    const words = para.split(' ').filter(w => w.length);
+    let line = '';
+    for (let w of words) {
+      while ([...w].length > width) {
+        if (line) { out.push(line); line = ''; }
+        const chars = [...w]; out.push(chars.slice(0, width).join('')); w = chars.slice(width).join('');
+      }
+      const cand = line ? line + ' ' + w : w;
+      if ([...cand].length <= width) line = cand; else { out.push(line); line = w; }
+    }
+    out.push(line);
+  }
+  return out;
+}
+const len = s => [...s].length;
+
+/* ================= STATE ================= */
+let state = 'home';   // home | capturing | solving | answer | mode | error | keyentry | align | off
+let prevState = 'home';
+let second = false;
+let homeLines = [];
+let ansLines = [], scroll = 0;
+let errInfo = { code: '', detail: '' };
+let busy = null, abortReason = null;
+let solveImg = null;
+let modeCur = { r: 0, t: 0 };
+let align = null;     // { step, backup, p1 }
+let tick = 0;
+
+const getKey = () => store.get(LS.key) || '';
+const getEffort = () => store.get(LS.effort) || 'medium';
+
+function introLines() {
+  if (!cal.saved) return ['SCAN-36X Pro', 'TRIPLE-TAP HERE', 'TO ALIGN PLATE'];
+  if (!getKey()) return ['SCAN-36X Pro', 'NO API KEY SET', 'MODE>EDIT'];
+  return ['SCAN-36X Pro', 'SCAN:SOLVE', 'MODE:SETTINGS'];
+}
+
+const MODE_ROWS = [
+  { id: 'key', row: 1, tokens: [{ t: 'EDIT', col: 0, v: 'edit' }, { t: 'DEL', col: 5, v: 'delete' }, { t: 'ALIGN', col: 9, v: 'align' }] },
+  { id: 'effort', row: 2, tokens: [{ t: 'LOW', col: 4, v: 'low' }, { t: 'MED', col: 8, v: 'medium' }, { t: 'HIGH', col: 12, v: 'high' }] },
+];
+
+const ALIGN_TEXT = {
+  1: ['ALIGN 1/3', 'TAP THROUGH THE', 'TOP-LEFT HOLE', '(2nd KEY)'],
+  2: ['ALIGN 2/3', 'TAP THROUGH THE', 'BOTTOM-RIGHT', 'HOLE (enter)'],
+  3: ['ALIGN 3/3', 'TAP THE MIDDLE', 'OF THIS SCREEN', 'WINDOW'],
+  4: ['ALIGNED!', 'enter:SAVE', 'clear:REDO', 'ARROWS:NUDGE'],
+  bad: ['TRY AGAIN', 'TAP THROUGH THE', 'TOP-LEFT HOLE', '(2nd KEY)'],
+};
+const ALIGN_HELP = {
+  1: 'With the faceplate on, tap through the TOP-LEFT key hole (2nd).',
+  2: 'Now tap through the BOTTOM-RIGHT key hole (enter).',
+  3: 'Now tap the middle of the screen window.',
+};
+
+/* ================= SCREENS ================= */
+const st2nd = document.getElementById('st2nd'), stBusy = document.getElementById('stBusy');
+const stUp = document.getElementById('stUp'), stDn = document.getElementById('stDn');
+
+function render() {
+  cls();
+  const blink = Math.floor(tick / 5) % 2 === 0;
+  let up = false, dn = false;
+  switch (state) {
+    case 'off': break;
+    case 'home': {
+      const vis = homeLines.slice(-(ROWS - 1));
+      vis.forEach((l, i) => drawText(0, i, l));
+      if (blink) drawChar(0, vis.length, ' ', true);
+      break;
+    }
+    case 'capturing':
+      drawText(0, 0, 'SCANNING...');
+      drawText(0, 2, 'HOLD STEADY');
+      break;
+    case 'solving':
+      drawText(0, 0, 'SOLVING...');
+      if (solveImg) for (let y = 0; y < 23; y++) for (let x = 0; x < W; x++) if (solveImg[y * W + x]) px(x, 8 + y, 1);
+      break;
+    case 'answer': {
+      const max = Math.max(0, ansLines.length - ROWS);
+      for (let r = 0; r < ROWS; r++) {
+        const l = ansLines[scroll + r]; if (!l) continue;
+        const col = l.align === 'right' ? COLS - len(l.t) : 0;
+        drawText(Math.max(0, col), r, l.t, !!l.inv);
+      }
+      up = scroll > 0; dn = scroll < max;
+      break;
+    }
+    case 'error':
+      drawText(0, 0, ('ERR:' + errInfo.code).slice(0, COLS));
+      drawText(0, 1, '1:', true); drawText(2, 1, 'Quit');
+      wrap(errInfo.detail || '', COLS).slice(0, 2).forEach((l, i) => drawText(0, 2 + i, l));
+      break;
+    case 'mode':
+    case 'keyentry': {
+      const k = getKey();
+      drawText(0, 0, 'KEY:' + (k ? '...' + k.slice(-4) : 'NONE'));
+      drawText(0, 2, 'EFF');
+      drawText(0, 3, 'clear:QUIT ' + MODEL_LABEL.split(' ')[0]);
+      const eff = getEffort();
+      MODE_ROWS.forEach((row, ri) => row.tokens.forEach((tok, ti) => {
+        const selected = row.id === 'effort' && tok.v === eff;
+        const isCur = modeCur.r === ri && modeCur.t === ti && state === 'mode';
+        let inv = selected;
+        if (isCur) inv = row.id === 'effort' ? (blink ? !selected : selected) : blink;
+        drawText(tok.col, row.row, tok.t, inv);
+      }));
+      break;
+    }
+    case 'align': {
+      const lines = ALIGN_TEXT[align.bad ? 'bad' : align.step];
+      lines.forEach((l, i) => drawText(0, i, l, i === 0));
+      break;
+    }
+  }
+  st2nd.className = second ? 'on' : 'off';
+  stUp.className = up ? 'on' : 'off';
+  stDn.className = dn ? 'on' : 'off';
+  stBusy.textContent = busy ? ['▪▫▫', '▫▪▫', '▫▫▪'][tick % 3] : '';
+  paint();
+}
+
+function goHome(blank) { state = 'home'; homeLines = blank ? [] : introLines(); }
+function openMode() {
+  state = 'mode';
+  modeCur = getKey() ? { r: 1, t: Math.max(0, MODE_ROWS[1].tokens.findIndex(t => t.v === getEffort())) } : { r: 0, t: 0 };
+}
+function showError(code, detail) {
+  errInfo = { code: String(code).toUpperCase(), detail: cleanText(detail || '') };
+  state = 'error';
+}
+function buildAnswer(res) {
+  const lines = [{ t: 'ANSWER', inv: true }];
+  const a = wrap(cleanText(res.answer) || '?', COLS);
+  const right = a.length <= 2;
+  a.forEach(t => lines.push({ t, align: right ? 'right' : 'left' }));
+  if (res.steps && res.steps.length) {
+    lines.push({ t: 'STEPS', inv: true });
+    res.steps.forEach((s, i) => wrap(`${i + 1}:${cleanText(s)}`, COLS).forEach(t => lines.push({ t })));
+  }
+  lines.push({ t: 'Done', align: 'right' });
+  return lines;
+}
+function showAnswer(res) { ansLines = buildAnswer(res); scroll = 0; state = 'answer'; }
+function showAns() {
+  let last = null;
+  try { last = JSON.parse(store.get(LS.last) || 'null'); } catch {}
+  if (last) showAnswer(last); else showError('NO ANS', 'Nothing solved yet.');
+}
+
+/* ================= ALIGNMENT ================= */
+const alignLayer = document.getElementById('alignLayer');
+const alignMsg = document.getElementById('alignMsg');
+function setAlignStep(step) {
+  align.step = step;
+  const overlay = step <= 3;
+  alignLayer.classList.toggle('show', overlay);
+  alignMsg.classList.toggle('show', overlay);
+  alignMsg.textContent = ALIGN_HELP[step] || '';
+}
+function startAlign() {
+  if (busy) return;
+  align = { step: 1, backup: { ...cal }, p1: null, bad: false };
+  state = 'align';
+  setAlignStep(1);
+}
+function finishAlign(save) {
+  if (save) { cal.saved = true; store.set(LS.cal, JSON.stringify(cal)); }
+  else { cal = align.backup; layout(); }
+  alignLayer.classList.remove('show'); alignMsg.classList.remove('show');
+  align = null;
+  goHome(false);
+}
+function ping(x, y) {
+  const p = document.createElement('div'); p.className = 'ping';
+  p.style.left = x + 'px'; p.style.top = y + 'px';
+  document.body.appendChild(p); setTimeout(() => p.remove(), 700);
+}
+alignLayer.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (!align) return;
+  const x = e.clientX, y = e.clientY;
+  ping(x, y); buzz();
+  if (align.step === 1) {
+    align.p1 = { x, y }; align.bad = false;
+    cal.ox = x; cal.oy = y; layout();
+    setAlignStep(2);
+  } else if (align.step === 2) {
+    const sx = (x - align.p1.x) / (4 * P.pitchX), sy = (y - align.p1.y) / (8 * P.pitchY);
+    const ok = sx > 2.5 && sx < 15 && sy > 2.5 && sy < 15 && Math.abs(sx / sy - 1) < 0.35;
+    if (!ok) { align.bad = true; setAlignStep(1); render(); return; }
+    Object.assign(cal, { ox: align.p1.x, oy: align.p1.y, sx, sy, lx: 0, ly: 0 });
+    layout(); setAlignStep(3);
+  } else if (align.step === 3) {
+    const L = P.lcd;
+    cal.lx = x - X(L.x + L.w / 2); cal.ly = y - Y(L.y + L.h / 2);
+    if (Math.abs(cal.lx) > 12 * cal.sx || Math.abs(cal.ly) > 12 * cal.sy) { cal.lx = cal.ly = 0; }
+    layout(); setAlignStep(4);
+  }
+  render();
+});
+function alignKey(k, sec) {
+  const n = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[k];
+  if (n) {
+    if (sec) { cal.lx += n[0]; cal.ly += n[1]; } else { cal.ox += n[0]; cal.oy += n[1]; }
+    layout();
+  } else if (k === 'enter') finishAlign(true);
+  else if (k === 'clear') { cal = { ...align.backup }; layout(); align.p1 = null; setAlignStep(1); }
+  else if (k === 'mode') finishAlign(false);
+}
+
+/* triple-tap the LCD window to start alignment (it is always reachable through the plate) */
+let lcdTaps = [];
+lcdPanel.addEventListener('pointerdown', () => {
+  const now = Date.now();
+  lcdTaps = lcdTaps.filter(t => now - t < 700); lcdTaps.push(now);
+  if (lcdTaps.length >= 3 && state !== 'keyentry' && state !== 'align') { lcdTaps = []; startAlign(); render(); }
+});
+
+/* ================= KEY ENTRY OVERLAY ================= */
+const entry = document.getElementById('entry');
+const keyInput = document.getElementById('keyInput');
+function openKeyEntry() {
+  state = 'keyentry';
+  keyInput.value = '';
+  entry.classList.add('show');
+  setTimeout(() => keyInput.focus(), 50);
+}
+function closeKeyEntry(save) {
+  if (save) {
+    const v = keyInput.value.trim().replace(/\s+/g, '');
+    if (!v) return;
+    store.set(LS.key, v);
+    modeCur = { r: 1, t: Math.max(0, MODE_ROWS[1].tokens.findIndex(t => t.v === getEffort())) };
+  }
+  keyInput.blur();
+  entry.classList.remove('show');
+  state = 'mode';
+  window.scrollTo(0, 0);
+}
+document.getElementById('keySave').addEventListener('click', () => closeKeyEntry(true));
+document.getElementById('keyCancel').addEventListener('click', () => closeKeyEntry(false));
+keyInput.addEventListener('keydown', e => {
+  e.stopPropagation();
+  if (e.key === 'Enter') closeKeyEntry(true);
+  if (e.key === 'Escape') closeKeyEntry(false);
+});
+
+/* ================= KEY HANDLING ================= */
+function modeKey(k) {
+  const row = MODE_ROWS[modeCur.r];
+  if (k === 'up' || k === 'down') {
+    modeCur.r = (modeCur.r + (k === 'up' ? -1 : 1) + MODE_ROWS.length) % MODE_ROWS.length;
+    const nr = MODE_ROWS[modeCur.r];
+    modeCur.t = nr.id === 'effort' ? Math.max(0, nr.tokens.findIndex(t => t.v === getEffort())) : 0;
+  } else if (k === 'left' || k === 'right') {
+    modeCur.t = (modeCur.t + (k === 'left' ? -1 : 1) + row.tokens.length) % row.tokens.length;
+  } else if (k === 'enter') {
+    const tok = row.tokens[modeCur.t];
+    if (row.id === 'effort') store.set(LS.effort, tok.v);
+    else if (tok.v === 'edit') openKeyEntry();
+    else if (tok.v === 'delete') store.del(LS.key);
+    else if (tok.v === 'align') startAlign();
+  } else if (k === 'clear' || k === 'mode') {
+    goHome(false);
+  } else if (k === 'scan') {
+    scan();
+  }
+}
+
+function handle(k) {
+  if (state === 'keyentry') return;
+  if (state === 'off') { if (k === 'on') state = prevState === 'off' ? 'home' : prevState; return; }
+
+  const sec = second;
+  if (k === '2nd') { second = !second; return; }
+  second = false;
+
+  if (state === 'align') { if (align && align.step === 4) alignKey(k, sec); return; }
+
+  if (busy) {
+    if (k === 'on') { abortReason = 'break'; busy.abort(); }
+    else if (k === 'clear') { abortReason = 'clear'; busy.abort(); }
+    return;
+  }
+
+  if (sec) {
+    if (k === 'mode') return goHome(false);                       // quit
+    if (k === 'on') { prevState = state; state = 'off'; return; }  // off
+    if (k === 'neg') return showAns();                            // answer
+    return;
+  }
+
+  switch (state) {
+    case 'error':
+      if (k === '1' || k === 'enter' || k === 'clear') goHome(false);
+      else if (k === 'mode') openMode();
+      else if (k === 'scan') scan();
+      return;
+    case 'mode':
+      return modeKey(k);
+    case 'answer': {
+      const max = Math.max(0, ansLines.length - ROWS);
+      if (k === 'up') scroll = Math.max(0, scroll - 1);
+      else if (k === 'down') scroll = Math.min(max, scroll + 1);
+      else if (k === 'left') scroll = 0;
+      else if (k === 'right') scroll = max;
+      else if (k === 'clear') goHome(true);
+      else if (k === 'enter' || k === 'scan') scan();
+      else if (k === 'mode') openMode();
+      return;
+    }
+    case 'home':
+      if (k === 'clear') homeLines = [];
+      else if (k === 'enter' || k === 'scan') scan();
+      else if (k === 'mode') openMode();
+      return;
+  }
+}
+
+function buzz() { if (navigator.vibrate) { try { navigator.vibrate(8); } catch {} } }
+const REPEAT = new Set(['up', 'down', 'left', 'right']);
+function bindKey(btn, idFn) {
+  let rpt = null, dly = null;
+  const stop = () => {
+    btn.classList.remove('down'); if (btn === dpadEl) btn.className = 'key';
+    clearTimeout(dly); clearInterval(rpt); dly = rpt = null;
+  };
+  btn.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    const id = idFn(e);
+    btn.classList.add('down'); buzz();
+    handle(id); render();
+    if (REPEAT.has(id)) dly = setTimeout(() => { rpt = setInterval(() => { handle(id); render(); }, 80); }, 380);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, stop));
+  btn.addEventListener('contextmenu', e => e.preventDefault());
+}
+
+/* ================= CAMERA (silent capture) ================= */
+const video = document.getElementById('cam');
+let stream = null;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function err(code, detail) { const e = new Error(detail || code); e.code = code; e.detail = detail; return e; }
+function stopCamera() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null; }
+function withTimeout(p, ms) { return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]); }
+
+async function captureFrame(signal) {
+  if (!window.isSecureContext) throw err('NEED HTTPS', 'Host on GitHub Pages (https).');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw err('NO CAMERA', 'Camera not available.');
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+    });
+  } catch (e) {
+    if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) throw err('CAM DENIED', 'Allow camera in Settings.');
+    if (e && (e.name === 'NotFoundError' || e.name === 'OverconstrainedError')) throw err('NO CAMERA', 'No camera found.');
+    throw err('CAMERA', (e && e.message) || 'Could not start camera.');
+  }
+  if (signal.aborted) throw new DOMException('aborted', 'AbortError');
+  video.srcObject = stream;
+  try { await video.play(); } catch {}
+  if (video.readyState < 2 || !video.videoWidth) {
+    await withTimeout(new Promise(r => video.addEventListener('loadeddata', r, { once: true })), 4000).catch(() => {});
+  }
+  await sleep(900);
+  if (signal.aborted) throw new DOMException('aborted', 'AbortError');
+
+  let source = null, sw = 0, sh = 0;
+  const track = stream.getVideoTracks()[0];
+  if ('ImageCapture' in window && track) {
+    try {
+      const blob = await withTimeout(new ImageCapture(track).takePhoto(), 3500);
+      const bmp = await createImageBitmap(blob);
+      source = bmp; sw = bmp.width; sh = bmp.height;
+    } catch {}
+  }
+  if (!source) {
+    if (!video.videoWidth) throw err('CAMERA', 'Camera produced no image.');
+    source = video; sw = video.videoWidth; sh = video.videoHeight;
+  }
+  const MAX = 1568;
+  const k = Math.min(1, MAX / Math.max(sw, sh));
+  const c = document.createElement('canvas');
+  c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+  c.getContext('2d').drawImage(source, 0, 0, c.width, c.height);
+  stopCamera();
+  return c;
+}
+
+/* Atkinson-dither the photo into a 96x23 preview strip */
+function ditherPreview(src) {
+  const w = W, h = 23;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+  const k = Math.max(w / src.width, h / src.height); // cover: fill the strip
+  const dw = src.width * k, dh = src.height * k;
+  g.drawImage(src, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  const d = g.getImageData(0, 0, w, h).data;
+  const lum = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) lum[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+  const sorted = Array.from(lum).sort((a, b) => a - b);
+  const lo = sorted[Math.floor(sorted.length * 0.03)], hi = sorted[Math.floor(sorted.length * 0.97)];
+  const span = Math.max(1, hi - lo);
+  for (let i = 0; i < lum.length; i++) lum[i] = Math.min(255, Math.max(0, (lum[i] - lo) * 255 / span));
+  const out = new Uint8Array(w * h);
+  const add = (x, y, e) => { if (x >= 0 && x < w && y < h) lum[y * w + x] += e; };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, old = lum[i], nv = old < 128 ? 0 : 255;
+    out[i] = nv === 0 ? 1 : 0;
+    const e = (old - nv) / 8;
+    add(x + 1, y, e); add(x + 2, y, e); add(x - 1, y + 1, e); add(x, y + 1, e); add(x + 1, y + 1, e); add(x, y + 2, e);
+  }
+  return out;
+}
+
+/* ================= CLAUDE API ================= */
+async function callClaude(b64, signal, withFallback) {
+  const body = {
+    model: MODEL,
+    max_tokens: 16000,
+    output_config: { effort: getEffort() },
+    system: SYSTEM_PROMPT,
+    messages: [{
+      role: 'user',
+      content: [
+        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64 } },
+        { type: 'text', text: 'Solve the problem or answer the question in this photo.' },
+      ],
+    }],
+  };
+  const headers = {
+    'content-type': 'application/json',
+    'x-api-key': getKey(),
+    'anthropic-version': '2026-10-21',
+    'anthropic-dangerous-direct-browser-access': 'true',
+  };
+  if (withFallback) {
+    body.fallbacks = 'default';
+    headers['anthropic-beta'] = 'server-side-fallback-2026-07-01';
+  }
+  let res;
+  try {
+    res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers, body: JSON.stringify(body), signal });
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw e;
+    throw err('NETWORK', 'Check your connection.');
+  }
+  let data = null;
+  try { data = await res.json(); } catch {}
+  if (!res.ok) {
+    const msg = (data && data.error && data.error.message) || ('HTTP ' + res.status);
+    if (withFallback && res.status === 400 && /fallback/i.test(msg)) return callClaude(b64, signal, false);
+    if (res.status === 401) throw err('INVALID KEY', 'Re-enter key in mode.');
+    if (res.status === 403) throw err('PERMISSION', msg);
+    if (res.status === 400 && /credit|billing|balance/i.test(msg)) throw err('NO CREDITS', 'Add credits in Console.');
+    if (res.status === 413) throw err('IMAGE SIZE', msg);
+    if (res.status === 429) throw err('RATE LIMIT', 'Wait, then try again.');
+    if (res.status >= 500) throw err('SERVER BUSY', 'Try again shortly.');
+    throw err('API ' + res.status, msg);
+  }
+  if (data.stop_reason === 'refusal') throw err('REFUSED', 'Claude declined this one.');
+  const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+  if (!text) throw err('NO ANSWER', 'Empty reply. Try again.');
+  return parseAnswer(text);
+}
+
+function parseAnswer(text) {
+  const t = text.replace(/\r/g, '');
+  const am = t.match(/ANSWER\s*:\s*([\s\S]*?)(?:\n\s*STEPS\s*:|$)/i);
+  const sm = t.match(/STEPS\s*:\s*([\s\S]*)$/i);
+  let answer, steps;
+  if (am) {
+    answer = am[1].trim().replace(/\n+/g, ' ');
+    steps = sm ? sm[1].split('\n') : [];
+  } else {
+    const all = t.split('\n').filter(s => s.trim());
+    answer = all[0] || '?';
+    steps = all.slice(1);
+  }
+  steps = steps.map(s => s.replace(/^\s*(?:\d+\s*[.):]|[-*•])\s*/, '').trim()).filter(Boolean);
+  return { answer, steps };
+}
+
+/* ================= SCAN FLOW ================= */
+async function scan() {
+  if (busy) return;
+  if (!getKey()) return showError('NO API KEY', 'mode > EDIT to add key');
+  const ac = new AbortController();
+  busy = ac; abortReason = null; solveImg = null;
+  state = 'capturing';
+  try {
+    const shot = await captureFrame(ac.signal);
+    solveImg = ditherPreview(shot);
+    state = 'solving';
+    const b64 = shot.toDataURL('image/jpeg', 0.85).split(',')[1];
+    const result = await callClaude(b64, ac.signal, true);
+    store.set(LS.last, JSON.stringify(result));
+    showAnswer(result);
+  } catch (e) {
+    if (ac.signal.aborted || (e && e.name === 'AbortError')) {
+      if (abortReason === 'break') showError('BREAK', ''); else goHome(true);
+    } else {
+      showError(e.code || 'ERROR', e.detail || e.message);
+    }
+  } finally {
+    stopCamera();
+    busy = null;
+  }
+}
+
+/* ================= INPUT EXTRAS ================= */
+const KB = {
+  Enter: 'enter', Escape: 'clear', Backspace: 'clear', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+  s: 'scan', S: 'scan', m: 'mode', M: 'mode', '1': '1',
+};
+window.addEventListener('keydown', e => {
+  const k = KB[e.key]; if (!k || state === 'keyentry') return;
+  e.preventDefault(); handle(k); render();
+});
+
+/* swipe on the LCD to scroll answers */
+let swipeY = null, swipeAcc = 0;
+canvas.addEventListener('pointerdown', e => { swipeY = e.clientY; swipeAcc = 0; });
+canvas.addEventListener('pointermove', e => {
+  if (swipeY === null || state !== 'answer') return;
+  swipeAcc += swipeY - e.clientY; swipeY = e.clientY;
+  const step = canvas.clientHeight / ROWS;
+  while (Math.abs(swipeAcc) >= step) { handle(swipeAcc > 0 ? 'down' : 'up'); swipeAcc -= Math.sign(swipeAcc) * step; }
+  render();
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => canvas.addEventListener(ev, () => { swipeY = null; }));
+
+/* ================= BOOT ================= */
+buildFace();
+layout();
+homeLines = introLines();
+let lastW = window.innerWidth;
+window.addEventListener('resize', () => {
+  if (state === 'keyentry') return;               // iOS keyboard resizes the viewport; keep the layout still
+  if (!cal.saved && window.innerWidth !== lastW) cal = defaultCal();
+  lastW = window.innerWidth;
+  layout();
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && busy && state === 'capturing') { abortReason = 'clear'; busy.abort(); } });
+setInterval(() => { tick++; render(); }, 100);
+render();
+})();
+</script>
+</body>
+</html>
