@@ -1,0 +1,1235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SCAN-84">
+<title>SCAN-84 Plus</title>
+<style>
+  :root {
+    --face: #1d1e22;
+    --bezel: #050506;
+    --k-dark: #26272b;   --k-dark-edge: #0d0e10;
+    --k-num: #ececef;    --k-num-edge: #a2a3a9;
+    --k-op: #a3a6ad;     --k-op-edge: #6b6e75;
+    --k-2nd: #4e9be0;    --k-2nd-edge: #2a679e;
+    --k-alpha: #6fbf5a;  --k-alpha-edge: #3f8131;
+    --scan: #f2c14e;     --scan-edge: #a07a22;
+    --l2: #7fbff3;       --la: #8ad673;
+    --lcd: #a9b59a;      --ink: #1c2316;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+  body {
+    font-family: "Helvetica Neue", Arial, sans-serif;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    touch-action: none; overscroll-behavior: none;
+  }
+  #face { position: fixed; inset: 0; background: linear-gradient(180deg, #27282d, var(--face) 40%, #16171a); }
+  .abs { position: absolute; }
+  .brand { color: #e9e9ea; font-weight: 700; font-style: italic; white-space: nowrap; transform: translate(-50%, -50%); }
+  .brand b { color: var(--scan); }
+
+  /* screen window: the classic gray-green LCD glass with the 96x64 dot matrix in it */
+  #lcdPanel { background: var(--lcd); border-radius: 2px; overflow: hidden; box-shadow: inset 2px 2px 8px rgba(0,0,0,.35); }
+  #lcd { position: absolute; display: block; }
+
+  /* keys: the button is the touch area, .cap is the key top seen through the case hole */
+  .key {
+    position: absolute; border: 0; padding: 0; margin: 0; background: transparent;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .cap {
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    border-radius: var(--kr); line-height: 1;
+    color: #f3f3f3; background: var(--k-dark);
+    box-shadow: 0 2px 0 var(--k-dark-edge), inset 0 1px 0 rgba(255,255,255,.1);
+    transition: transform 40ms, filter 40ms;
+  }
+  .key.down .cap { transform: translateY(1px); filter: brightness(.8); }
+  .cap .sub { display: flex; justify-content: space-between; width: 86%; font-size: var(--fs2); font-weight: 700; white-space: nowrap; margin-bottom: .18em; }
+  .cap .s2 { color: var(--l2); } .cap .sa { color: var(--la); }
+  .cap .main { font-size: var(--fs); font-weight: 700; white-space: nowrap; letter-spacing: -.01em; }
+  .cap sup { font-size: .62em; line-height: 0; }
+  .cap.fn .main { font-size: calc(var(--fs) * .9); }
+  .cap.num { background: var(--k-num); color: #1b1c20; box-shadow: 0 2px 0 var(--k-num-edge); }
+  .cap.num .main { font-size: calc(var(--fs) * 1.2); }
+  .cap.op { background: var(--k-op); color: #121316; box-shadow: 0 2px 0 var(--k-op-edge); }
+  .cap.op .main { font-size: calc(var(--fs) * 1.15); }
+  .cap.num .s2, .cap.op .s2 { color: #22609f; } .cap.num .sa, .cap.op .sa { color: #2f7a20; }
+  .cap.second { background: var(--k-2nd); color: #0b1a28; box-shadow: 0 2px 0 var(--k-2nd-edge); }
+  .cap.alpha { background: var(--k-alpha); color: #0f220b; box-shadow: 0 2px 0 var(--k-alpha-edge); }
+  .cap.second .s2, .cap.alpha .s2, .cap.alpha .sa { color: #0b1a28; }
+  .cap.scan { background: var(--scan); color: #2a1f05; box-shadow: 0 2px 0 var(--scan-edge), 0 0 8px rgba(242,193,78,.35); }
+
+  /* round arrow cluster */
+  #dpad { position: absolute; border-radius: 50%; background: #111214; }
+  #dpad .arw {
+    position: absolute; transform: translate(-50%, -50%); border-radius: 30%;
+    background: #3b3d43; color: #ececec; display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 2px 0 #18191c; pointer-events: none; line-height: 1;
+  }
+  #dpad.down-up .up, #dpad.down-down .down, #dpad.down-left .left, #dpad.down-right .right { background: #5a5d65; color: var(--scan); }
+
+  /* alignment */
+  #alignLayer { position: fixed; inset: 0; z-index: 10; display: none; }
+  #alignLayer.show { display: block; }
+  #alignMsg {
+    position: fixed; left: 0; right: 0; bottom: 14%; text-align: center; z-index: 11; pointer-events: none;
+    color: #fff; font-size: 15px; font-weight: 700; display: none; padding: 0 16px; text-shadow: 0 1px 3px #000;
+  }
+  #alignMsg.show { display: block; }
+  .ping {
+    position: fixed; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
+    border: 3px solid var(--scan); z-index: 12; pointer-events: none; animation: ping .6s ease-out forwards;
+  }
+  @keyframes ping { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+
+  /* last-photo viewer, drawn over the LCD */
+  #picView { position: absolute; z-index: 5; background: var(--lcd); display: none; overflow: hidden; pointer-events: none; }
+  #picView.show { display: block; }
+  #picImg { position: absolute; left: 4%; top: 4%; height: 92%; width: auto; border: 1px solid var(--ink); }
+  #picInfo { position: absolute; right: 5%; top: 50%; transform: translateY(-50%); text-align: right;
+    color: var(--ink); font: 700 12px/1.4 ui-monospace, Menlo, "Courier New", monospace; white-space: pre; }
+  #picView.zoom #picImg { left: 0; top: 0; width: 100%; height: auto; border: 0; }
+  #picView.zoom #picInfo { display: none; }
+
+  /* API key entry, drawn over the LCD */
+  .entry {
+    position: absolute; z-index: 6; display: none; flex-direction: column; justify-content: center; gap: 6px;
+    padding: 8px 10px; background: var(--lcd); color: var(--ink);
+    font: 700 12px ui-monospace, Menlo, "Courier New", monospace;
+  }
+  .entry.show { display: flex; }
+  .entry input {
+    width: 100%; font: inherit; font-size: 14px; padding: 5px 6px; background: #c3cdb5; color: var(--ink);
+    border: 2px solid var(--ink); border-radius: 2px; outline: none; user-select: text; -webkit-user-select: text;
+  }
+  .entry .row { display: flex; gap: 6px; }
+  .entry button { flex: 1; font: inherit; padding: 5px 0; border: 2px solid var(--ink); border-radius: 2px; background: transparent; color: var(--ink); }
+  .entry button.primary { background: var(--ink); color: var(--lcd); }
+
+  #cam { position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="face">
+  <div id="lcdPanel" class="abs">
+    <canvas id="lcd" aria-label="Calculator screen"></canvas>
+    <div id="picView"><img id="picImg" alt="Last photo sent"><div id="picInfo"></div></div>
+    <div class="entry" id="entry">
+      <div class="row"><span>API KEY:</span></div>
+      <input id="keyInput" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="sk-ant-...">
+      <div class="row">
+        <button id="keyCancel">CANCEL</button>
+        <button id="keySave" class="primary">SAVE</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="alignLayer"></div>
+<div id="alignMsg"></div>
+<video id="cam" playsinline muted autoplay></video>
+
+<script>
+(() => {
+'use strict';
+
+/* ================= CONFIG ================= */
+const MODEL = 'claude-opus-5-5';
+const MODEL_LABEL = 'OPUS 5.5';
+// key / effort / last answer / last photo are shared with the SCAN-36X page; alignment is per page
+const LS = { key: 'scan84.key', effort: 'scan84.effort', last: 'scan84.last', pic: 'scan36.pic', cal: 'scan84case.cal',
+  cam: 'scan84.cam', uwId: 'scan84.uwId' };
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+
+const SYSTEM_PROMPT = `You are the solver inside SCAN-84, a phone app styled like a graphing calculator. The user photographs a homework problem or question (any subject: math, science, history, language, multiple choice, word problems, etc.) and you solve it.
+
+Find the question in the image. If several are visible, solve the one that is most central/prominent, or all parts if they belong to one multi-part problem.
+
+Your reply is shown on a tiny 16-character-wide, 8-line monochrome calculator screen, so reply in EXACTLY this plain-text format and nothing else:
+
+PROBLEM: <the question's label exactly as printed in the image>
+ANSWER: <the final answer, as short as possible>
+STEPS:
+<one short step per line>
+
+Rules:
+- PROBLEM is the number/label printed next to the question you solved, copied exactly as shown (e.g. "Q3", "5", "6A", "12(b)", "Ex. 4"). Do not include the question text. If the question has no visible label, write "PROBLEM: NONE". If you solved several parts of one problem, give the shared label (e.g. "6") and prefix each part's answer with its part letter (e.g. "a) x=4; b) 12").
+- ANSWER is the final result only (e.g. "x=4", "B) 1789", "12.5 m/s^2"). For multiple choice give the letter and the choice.
+- STEPS: concise reasoning, ideally 3-10 lines, each under 60 characters. Do not number them or use bullets.
+- Plain ASCII calculator notation only: ^ for powers, sqrt(), pi, *, /, <=, >=, !=. No LaTeX, no markdown, no emoji.
+- If the photo has no readable question, reply "ANSWER: NO PROBLEM FOUND" and use STEPS to briefly say what you see and how to retake the photo.`;
+
+/* ================= CASE GEOMETRY (millimetres) =================
+   Taken from the 3D-printed case (case84/scan84_case.scad). Origin = top-left
+   corner of the iPhone 13's display, +x right, +y down. Keep these in step
+   with the .scad parameters if you change the case. */
+const C = {
+  scrW: 64.6, scrH: 139.8, scrR: 8,      // iPhone 13 active display
+  scrTop: 5.75,                          // display top edge, measured from the case's top edge
+  pitch: 13, keyW: 10.4, keyR: 2,        // key columns / holes
+  fnRow: 64.5, fnH: 4.5,                 // rows: mm from the case's top edge
+  rowA: 74, rowB: 84, keyH: 6.5,
+  main0: 95, mainPitch: 11.5, mainH: 7,
+  dpadD: 21,
+  lcdW: 58, lcdH: 45, lcdTop: 13,
+  liveMargin: 0.8,                       // a hole must sit this far inside the display to be open
+};
+const mmX = col => (col - 3) * C.pitch + C.scrW / 2;
+const mmY = fromTop => fromTop - C.scrTop;
+const LCD = { x: C.scrW / 2 - C.lcdW / 2, y: mmY(C.lcdTop), w: C.lcdW, h: C.lcdH };
+const DPAD = { x: 1.5 * C.pitch + C.scrW / 2, y: mmY((C.rowA + C.rowB) / 2), d: C.dpadD };
+
+function inScreen(x, y, m) {             // inside the display outline (rounded corners), inset by m
+  const hw = C.scrW / 2 - m, top = m, bot = C.scrH - m, r = Math.max(C.scrR - m, 0);
+  const ax = Math.abs(x - C.scrW / 2);
+  const dx = Math.max(ax - (hw - r), 0), dy = Math.max(top + r - y, y - (bot - r), 0);
+  return ax <= hw && y >= top && y <= bot && dx * dx + dy * dy <= r * r;
+}
+
+/* Key rows, top to bottom: [id, key-top label, 2nd label, alpha label, style] */
+const ROWS_DEF = [
+  { at: C.fnRow, h: C.fnH, fn: true, keys: [
+    ['yeq', 'y=', 'stat plot', 'f1'], ['window', 'window', 'tblset', 'f2'], ['zoom', 'zoom', 'format', 'f3'],
+    ['trace', 'trace', 'calc', 'f4'], ['scan', 'SCAN', 'table', 'f5', 'scan']] },
+  { at: C.rowA, keys: [['2nd', '2nd', '', '', 'second'], ['mode', 'mode', 'quit', ''], ['del', 'del', 'ins', '']] },
+  { at: C.rowB, keys: [['alpha', 'alpha', 'A-lock', '', 'alpha'], ['xt', 'X,T,θ,<i>n</i>', 'link', ''], ['stat', 'stat', 'list', '']] },
+  { main: 0, keys: [['math', 'math', 'test', 'A'], ['apps', 'apps', 'angle', 'B'], ['prgm', 'prgm', 'draw', 'C'], ['vars', 'vars', 'distr', ''], ['clear', 'clear', '', '']] },
+  { main: 1, keys: [['inv', 'x<sup>-1</sup>', 'matrix', 'D'], ['sin', 'sin', 'sin<sup>-1</sup>', 'E'], ['cos', 'cos', 'cos<sup>-1</sup>', 'F'], ['tan', 'tan', 'tan<sup>-1</sup>', 'G'], ['pow', '^', 'π', 'H']] },
+  { main: 2, keys: [['sq', 'x<sup>2</sup>', '√', 'I'], ['comma', ',', 'EE', 'J'], ['lp', '(', '{', 'K'], ['rp', ')', '}', 'L'], ['div', '÷', '<i>e</i>', 'M', 'op']] },
+  { main: 3, keys: [['log', 'log', '10<sup>x</sup>', 'N'], ['7', '7', 'u', 'O', 'num'], ['8', '8', 'v', 'P', 'num'], ['9', '9', 'w', 'Q', 'num'], ['mul', '×', '[', 'R', 'op']] },
+  { main: 4, keys: [['ln', 'ln', '<i>e</i><sup>x</sup>', 'S'], ['4', '4', 'L4', 'T', 'num'], ['5', '5', 'L5', 'U', 'num'], ['6', '6', 'L6', 'V', 'num'], ['sub', '−', ']', 'W', 'op']] },
+  { main: 5, keys: [['sto', 'sto→', 'rcl', 'X'], ['1', '1', 'L1', 'Y', 'num'], ['2', '2', 'L2', 'Z', 'num'], ['3', '3', 'L3', 'θ', 'num'], ['add', '+', 'mem', '"', 'op']] },
+  { main: 6, keys: [['on', 'on', 'off', ''], ['0', '0', 'catalog', '', 'num'], ['dot', '.', '<i>i</i>', ':', 'num'], ['neg', '(−)', 'ans', '?', 'num'], ['enter', 'enter', 'entry', 'solve', 'op']] },
+];
+// Only keys whose hole is open in the case (fully over the display) are drawn; the rest are solid on the case.
+const KEYS = [];
+for (const row of ROWS_DEF) {
+  const at = row.main != null ? C.main0 + row.main * C.mainPitch : row.at;
+  const h = row.h || (row.main != null ? C.mainH : C.keyH);
+  row.keys.forEach(([id, label, l2, la, style], i) => {
+    const k = { id, label, l2, la, style: style || (row.fn ? 'fn' : ''), fn: !!row.fn,
+      x: mmX(i + 1), y: mmY(at), w: C.keyW, h };
+    const m = C.liveMargin;
+    if ([-1, 1].every(sx => [-1, 1].every(sy => inScreen(k.x + sx * k.w / 2, k.y + sy * k.h / 2, m)))) KEYS.push(k);
+  });
+}
+
+/* ================= CALIBRATION =================
+   cal.s = CSS px per mm, (cal.ox, cal.oy) = CSS position of the display's top-left.
+   On an iPhone 12/13/14 home-screen app the viewport IS the display, so the
+   default is exact; the ALIGN menu fine-tunes it for print tolerances. */
+const IPHONE13_PX_PER_MM = 390 / 64.6;
+const KNOWN_SCALE = (screen.width === 390 && screen.height === 844) ? IPHONE13_PX_PER_MM : 0;
+function defaultCal() {
+  if (KNOWN_SCALE) return { s: KNOWN_SCALE, ox: 0, oy: 0, saved: false };
+  const s = Math.min(window.innerWidth / C.scrW, window.innerHeight / C.scrH);
+  return { s, ox: (window.innerWidth - C.scrW * s) / 2, oy: (window.innerHeight - C.scrH * s) / 2, saved: false };
+}
+let cal = (() => { try { const c = JSON.parse(store.get(LS.cal) || 'null'); if (c && c.s) return c; } catch {} return defaultCal(); })();
+const X = mm => cal.ox + mm * cal.s;
+const Y = mm => cal.oy + mm * cal.s;
+const needsAlign = () => !KNOWN_SCALE && !cal.saved;
+
+/* ================= 5x7 PIXEL FONT (the classic TI-84 large font) ================= */
+const FONT_SRC = {
+' ':'00000,00000,00000,00000,00000,00000,00000',
+'!':'00100,00100,00100,00100,00100,00000,00100',
+'"':'01010,01010,01010,00000,00000,00000,00000',
+'#':'01010,01010,11111,01010,11111,01010,01010',
+'$':'00100,01111,10100,01110,00101,11110,00100',
+'%':'11000,11001,00010,00100,01000,10011,00011',
+'&':'01100,10010,10100,01000,10101,10010,01101',
+"'":'00100,00100,01000,00000,00000,00000,00000',
+'(':'00010,00100,01000,01000,01000,00100,00010',
+')':'01000,00100,00010,00010,00010,00100,01000',
+'*':'00000,00100,10101,01110,10101,00100,00000',
+'+':'00000,00100,00100,11111,00100,00100,00000',
+',':'00000,00000,00000,00000,01100,00100,01000',
+'-':'00000,00000,00000,11111,00000,00000,00000',
+'.':'00000,00000,00000,00000,00000,01100,01100',
+'/':'00000,00001,00010,00100,01000,10000,00000',
+'0':'01110,10001,10011,10101,11001,10001,01110',
+'1':'00100,01100,00100,00100,00100,00100,01110',
+'2':'01110,10001,00001,00010,00100,01000,11111',
+'3':'11111,00010,00100,00010,00001,10001,01110',
+'4':'00010,00110,01010,10010,11111,00010,00010',
+'5':'11111,10000,11110,00001,00001,10001,01110',
+'6':'00110,01000,10000,11110,10001,10001,01110',
+'7':'11111,00001,00010,00100,01000,01000,01000',
+'8':'01110,10001,10001,01110,10001,10001,01110',
+'9':'01110,10001,10001,01111,00001,00010,01100',
+':':'00000,01100,01100,00000,01100,01100,00000',
+';':'00000,01100,01100,00000,01100,00100,01000',
+'<':'00010,00100,01000,10000,01000,00100,00010',
+'=':'00000,00000,11111,00000,11111,00000,00000',
+'>':'01000,00100,00010,00001,00010,00100,01000',
+'?':'01110,10001,00001,00010,00100,00000,00100',
+'@':'01110,10001,00001,01101,10101,10101,01110',
+'A':'01110,10001,10001,11111,10001,10001,10001',
+'B':'11110,10001,10001,11110,10001,10001,11110',
+'C':'01110,10001,10000,10000,10000,10001,01110',
+'D':'11100,10010,10001,10001,10001,10010,11100',
+'E':'11111,10000,10000,11110,10000,10000,11111',
+'F':'11111,10000,10000,11110,10000,10000,10000',
+'G':'01110,10001,10000,10111,10001,10001,01111',
+'H':'10001,10001,10001,11111,10001,10001,10001',
+'I':'01110,00100,00100,00100,00100,00100,01110',
+'J':'00111,00010,00010,00010,00010,10010,01100',
+'K':'10001,10010,10100,11000,10100,10010,10001',
+'L':'10000,10000,10000,10000,10000,10000,11111',
+'M':'10001,11011,10101,10101,10001,10001,10001',
+'N':'10001,10001,11001,10101,10011,10001,10001',
+'O':'01110,10001,10001,10001,10001,10001,01110',
+'P':'11110,10001,10001,11110,10000,10000,10000',
+'Q':'01110,10001,10001,10001,10101,10010,01101',
+'R':'11110,10001,10001,11110,10100,10010,10001',
+'S':'01111,10000,10000,01110,00001,00001,11110',
+'T':'11111,00100,00100,00100,00100,00100,00100',
+'U':'10001,10001,10001,10001,10001,10001,01110',
+'V':'10001,10001,10001,10001,10001,01010,00100',
+'W':'10001,10001,10001,10101,10101,10101,01010',
+'X':'10001,10001,01010,00100,01010,10001,10001',
+'Y':'10001,10001,10001,01010,00100,00100,00100',
+'Z':'11111,00001,00010,00100,01000,10000,11111',
+'[':'01110,01000,01000,01000,01000,01000,01110',
+'\\':'00000,10000,01000,00100,00010,00001,00000',
+']':'01110,00010,00010,00010,00010,00010,01110',
+'^':'00100,01010,10001,00000,00000,00000,00000',
+'_':'00000,00000,00000,00000,00000,00000,11111',
+'`':'01000,00100,00010,00000,00000,00000,00000',
+'a':'00000,00000,01110,00001,01111,10001,01111',
+'b':'10000,10000,10110,11001,10001,10001,11110',
+'c':'00000,00000,01110,10000,10000,10001,01110',
+'d':'00001,00001,01101,10011,10001,10001,01111',
+'e':'00000,00000,01110,10001,11111,10000,01110',
+'f':'00110,01001,01000,11100,01000,01000,01000',
+'g':'00000,01111,10001,10001,01111,00001,01110',
+'h':'10000,10000,10110,11001,10001,10001,10001',
+'i':'00100,00000,01100,00100,00100,00100,01110',
+'j':'00010,00000,00110,00010,00010,10010,01100',
+'k':'10000,10000,10010,10100,11000,10100,10010',
+'l':'01100,00100,00100,00100,00100,00100,01110',
+'m':'00000,00000,11010,10101,10101,10001,10001',
+'n':'00000,00000,10110,11001,10001,10001,10001',
+'o':'00000,00000,01110,10001,10001,10001,01110',
+'p':'00000,00000,11110,10001,11110,10000,10000',
+'q':'00000,00000,01101,10011,01111,00001,00001',
+'r':'00000,00000,10110,11001,10000,10000,10000',
+'s':'00000,00000,01110,10000,01110,00001,11110',
+'t':'01000,01000,11100,01000,01000,01001,00110',
+'u':'00000,00000,10001,10001,10001,10011,01101',
+'v':'00000,00000,10001,10001,10001,01010,00100',
+'w':'00000,00000,10001,10001,10101,10101,01010',
+'x':'00000,00000,10001,01010,00100,01010,10001',
+'y':'00000,00000,10001,10001,01111,00001,01110',
+'z':'00000,00000,11111,00010,00100,01000,11111',
+'{':'00010,00100,00100,01000,00100,00100,00010',
+'|':'00100,00100,00100,00100,00100,00100,00100',
+'}':'01000,00100,00100,00010,00100,00100,01000',
+'~':'00000,00000,01000,10101,00010,00000,00000',
+'√':'00111,00100,00100,00100,10100,01100,00100',
+'π':'00000,11111,01010,01010,01010,01010,10011',
+'²':'01100,10010,00100,01000,11110,00000,00000',
+'³':'11100,00010,01100,00010,11100,00000,00000',
+'θ':'01110,10001,10001,11111,10001,10001,01110',
+'≤':'00010,00100,01000,00100,00010,00000,11111',
+'≥':'01000,00100,00010,00100,01000,00000,11111',
+'≠':'00000,00001,11111,00100,11111,10000,00000',
+'°':'01100,10010,10010,01100,00000,00000,00000',
+'±':'00100,00100,11111,00100,00100,00000,11111',
+'→':'00000,00100,00010,11111,00010,00100,00000',
+'←':'00000,00100,01000,11111,01000,00100,00000',
+'↑':'00100,01110,10101,00100,00100,00100,00100',
+'▲':'00000,00100,01110,11111,00000,00000,00000',
+'▼':'00000,00000,11111,01110,00100,00000,00000',
+};
+const GLYPHS = {};
+for (const [ch, src] of Object.entries(FONT_SRC)) {
+  GLYPHS[ch] = Uint8Array.from(src.replace(/,/g, ''), c => c === '1' ? 1 : 0);
+}
+
+const REPL = {
+  '×':'*', '⋅':'*', '·':'*', '∙':'*', '÷':'/', '−':'-', '–':'-', '—':'-',
+  '‘':"'", '’':"'", '“':'"', '”':'"', '…':'...', ' ':' ', ' ':' ', '\t':' ',
+  '∞':'inf', 'Δ':'delta ', '≈':'~', '⇒':'→', '⟹':'→', '′':"'",
+  '⁰':'^0', '¹':'^1', '⁴':'^4', '⁵':'^5', '⁶':'^6', '⁷':'^7', '⁸':'^8', '⁹':'^9', '⁻':'^-',
+  '•':'-', 'α':'a', 'β':'b', 'λ':'L', 'μ':'u', 'Σ':'sum', 'σ':'s', '∠':'angle ',
+};
+function cleanText(s) {
+  s = String(s ?? '')
+    .replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, '($1)/($2)')
+    .replace(/\\sqrt\{([^{}]*)\}/g, '√($1)')
+    .replace(/\\(cdot|times)/g, '*').replace(/\\div/g, '/').replace(/\\pi/g, 'π')
+    .replace(/\\(le|leq)\b/g, '≤').replace(/\\(ge|geq)\b/g, '≥').replace(/\\(ne|neq)\b/g, '≠')
+    .replace(/\\theta/g, 'θ').replace(/\\(left|right)/g, '').replace(/\\[a-zA-Z]+/g, '')
+    .replace(/\*\*|__|`|\$/g, '').replace(/[{}]/g, m => (m === '{' ? '(' : ')'));
+  let out = '';
+  for (const ch of s) {
+    if (REPL[ch] !== undefined) { out += REPL[ch]; continue; }
+    if (GLYPHS[ch]) { out += ch; continue; }
+    const base = ch.normalize('NFD').replace(/[̀-ͯ]/g, '');
+    if (base && [...base].every(c => GLYPHS[c])) { out += base; continue; }
+    if (/\s/.test(ch)) { out += ' '; continue; }
+    out += '?';
+  }
+  return out.replace(/ {2,}/g, ' ').trim();
+}
+
+/* ================= LCD: 96 x 64 monochrome dot matrix, 8 lines x 16 chars ================= */
+const W = 96, H = 64, COLS = 16, ROWS = 8;
+const buf = new Uint8Array(W * H);
+const prev = new Uint8Array(W * H);
+const canvas = document.getElementById('lcd');
+const ctx = canvas.getContext('2d');
+let S = 4, forcePaint = true;
+
+function px(x, y, v = 1) { if (x >= 0 && x < W && y >= 0 && y < H) buf[y * W + x] = v; }
+function cls() { buf.fill(0); }
+function drawChar(col, row, ch, inv = false) {
+  const x0 = col * 6, y0 = row * 8;
+  if (inv) for (let y = 0; y < 8; y++) for (let x = 0; x < 6; x++) px(x0 + x, y0 + y, 1);
+  const gl = GLYPHS[ch] || GLYPHS['?'];
+  for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++) if (gl[r * 5 + c]) px(x0 + c, y0 + r, inv ? 0 : 1);
+}
+function drawText(col, row, str, inv = false) {
+  let c = col;
+  for (const ch of str) { if (c >= COLS) break; drawChar(c++, row, ch, inv); }
+}
+/* LCD look: faint unlit dots, a soft shadow under lit dots, lit dots joined into strokes */
+function paint() {
+  let dirty = forcePaint;
+  if (!dirty) for (let i = 0; i < buf.length; i++) if (buf[i] !== prev[i]) { dirty = true; break; }
+  if (!dirty) return;
+  forcePaint = false; prev.set(buf);
+  const gap = Math.max(1, Math.round(S * 0.1)), sz = S - gap, sh = Math.max(1, Math.round(S * 0.16));
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = 'rgba(40,52,30,0.06)';
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!buf[y * W + x]) ctx.fillRect(x * S, y * S, sz, sz);
+  ctx.fillStyle = 'rgba(28,35,22,0.13)';
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!buf[y * W + x]) continue;
+    if (y + 1 < H && buf[(y + 1) * W + x] && x + 1 < W && buf[y * W + x + 1]) continue;
+    ctx.fillRect(x * S + sh, y * S + sh, sz, sz);
+  }
+  ctx.fillStyle = '#1c2316';
+  const lit = (x, y) => x < W && y < H && buf[y * W + x];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!buf[y * W + x]) continue;
+    ctx.fillRect(x * S, y * S, lit(x + 1, y) ? S : sz, lit(x, y + 1) ? S : sz);
+  }
+}
+
+/* ================= FACE LAYOUT ================= */
+const face = document.getElementById('face');
+const lcdPanel = document.getElementById('lcdPanel');
+const keyEls = [];
+let brandEl, dpadEl;
+
+function buildFace() {
+  brandEl = document.createElement('div');
+  brandEl.className = 'abs brand';
+  brandEl.innerHTML = 'SCAN-84 <b>Plus</b>';
+  face.appendChild(brandEl);
+
+  for (const k of KEYS) {
+    const b = document.createElement('button');
+    b.className = 'key'; b.setAttribute('aria-label', k.id); b.dataset.k = k.id;
+    const sub = (!k.fn && (k.l2 || k.la)) ? `<span class="sub"><span class="s2">${k.l2}</span><span class="sa">${k.la}</span></span>` : '';
+    b.innerHTML = `<span class="cap ${k.style}">${sub}<span class="main">${k.label}</span></span>`;
+    face.appendChild(b); keyEls.push({ el: b, cap: b.firstChild, k });
+    bindKey(b, () => k.id);
+  }
+
+  dpadEl = document.createElement('button');
+  dpadEl.id = 'dpad'; dpadEl.className = 'key'; dpadEl.setAttribute('aria-label', 'arrows');
+  dpadEl.innerHTML = ['up:▲', 'down:▼', 'left:◀', 'right:▶'].map(s => { const [c, a] = s.split(':'); return `<span class="arw ${c}">${a}</span>`; }).join('');
+  face.appendChild(dpadEl);
+  bindKey(dpadEl, e => {
+    const r = dpadEl.getBoundingClientRect();
+    const dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
+    const dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+    const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+    dpadEl.className = 'key down-' + dir;
+    return dir;
+  });
+}
+
+let lcdBox = { l: 0, t: 0, w: 0, h: 0 };   // canvas rect inside lcdPanel (CSS px)
+function layout() {
+  const s = cal.s;
+  const root = document.documentElement.style;
+  root.setProperty('--fs', (2.5 * s).toFixed(1) + 'px');
+  root.setProperty('--fs2', (1.45 * s).toFixed(1) + 'px');
+  root.setProperty('--kr', (C.keyR * s).toFixed(1) + 'px');
+
+  // key top = hole + 0.6 mm bleed per side (hidden under the case), touch area = hole + 1.2 mm per side
+  for (const { el, cap, k } of keyEls) {
+    const tw = (k.w + 2.4) * s, th = (k.h + 2.4) * s;
+    Object.assign(el.style, { left: (X(k.x) - tw / 2) + 'px', top: (Y(k.y) - th / 2) + 'px', width: tw + 'px', height: th + 'px' });
+    Object.assign(cap.style, { width: ((k.w + 1.2) * s) + 'px', height: ((k.h + 1.2) * s) + 'px' });
+  }
+  const d = (DPAD.d + 1.2) * s;
+  Object.assign(dpadEl.style, { left: (X(DPAD.x) - d / 2) + 'px', top: (Y(DPAD.y) - d / 2) + 'px', width: d + 'px', height: d + 'px' });
+  const arw = { up: [50, 21, 34, 24], down: [50, 79, 34, 24], left: [21, 50, 24, 34], right: [79, 50, 24, 34] };
+  for (const [c, [ax, ay, aw, ah]] of Object.entries(arw)) {
+    Object.assign(dpadEl.querySelector('.' + c).style, {
+      left: ax + '%', top: ay + '%', width: aw + '%', height: ah + '%', fontSize: (2.2 * s) + 'px' });
+  }
+
+  // screen window (+1.5 mm bleed under the case) with the 96x64 dot matrix centred in it
+  const bleed = 1.5;
+  const pl = X(LCD.x - bleed), pt = Y(LCD.y - bleed);
+  const pw = (LCD.w + 2 * bleed) * s, ph = (LCD.h + 2 * bleed) * s;
+  Object.assign(lcdPanel.style, { left: pl + 'px', top: pt + 'px', width: pw + 'px', height: ph + 'px' });
+  const pitch = Math.min((LCD.w - 4) / W, (LCD.h - 4) / H) * s;    // CSS px per dot
+  const dpr = window.devicePixelRatio || 1;
+  S = Math.max(2, Math.round(pitch * dpr));
+  canvas.width = W * S; canvas.height = H * S;
+  forcePaint = true;
+  const cw = W * pitch, ch = H * pitch;
+  lcdBox = { l: (pw - cw) / 2, t: (ph - ch) / 2, w: cw, h: ch };
+  Object.assign(canvas.style, { left: lcdBox.l + 'px', top: lcdBox.t + 'px', width: cw + 'px', height: ch + 'px' });
+  for (const el of [picView, entry]) {
+    Object.assign(el.style, { left: lcdBox.l + 'px', top: lcdBox.t + 'px', width: cw + 'px', height: ch + 'px' });
+  }
+
+  brandEl.style.left = X(C.scrW / 2) + 'px';
+  brandEl.style.top = Math.max(14, Y(LCD.y - 3.2)) + 'px';
+  brandEl.style.fontSize = (3.6 * s) + 'px';
+}
+
+/* ================= TEXT HELPERS ================= */
+function wrap(str, width) {
+  const out = [];
+  for (const para of String(str).split('\n')) {
+    const words = para.split(' ').filter(w => w.length);
+    let line = '';
+    for (let w of words) {
+      while ([...w].length > width) {
+        if (line) { out.push(line); line = ''; }
+        const chars = [...w]; out.push(chars.slice(0, width).join('')); w = chars.slice(width).join('');
+      }
+      const cand = line ? line + ' ' + w : w;
+      if ([...cand].length <= width) line = cand; else { out.push(line); line = w; }
+    }
+    out.push(line);
+  }
+  return out;
+}
+const len = s => [...s].length;
+
+/* ================= STATE ================= */
+let state = 'home';   // home | capturing | solving | answer | mode | error | keyentry | align | pic | off
+let prevState = 'home';
+let second = false;
+let homeLines = [];
+let ansLines = [], scroll = 0;
+let errInfo = { code: '', detail: '' };
+let busy = null, abortReason = null;
+let solveImg = null;
+let modeCur = { r: 0, t: 0 };
+let align = null;     // { step, backup, p1, bad }
+let tick = 0;
+
+const getKey = () => store.get(LS.key) || '';
+const getEffort = () => store.get(LS.effort) || 'medium';
+const getCam = () => store.get(LS.cam) || 'uw';           // 'uw' = 0.5x ultra-wide (default), 'wide' = 1x
+// menu rows where one option is the saved choice: [storage key, getter]
+const CHOICE = { effort: [LS.effort, getEffort], cam: [LS.cam, getCam] };
+const choiceIndex = row => Math.max(0, row.tokens.findIndex(t => t.v === CHOICE[row.id][1]()));
+
+function introLines() {
+  if (needsAlign()) return ['SCAN-84 Plus', 'TAP HERE TO', 'ALIGN'];
+  if (!getKey()) return ['NO API KEY SET', 'HOLD HERE:MENU', 'THEN EDIT'];
+  return ['SCAN-84 Plus', 'TAP:SCAN', 'HOLD:MENU'];
+}
+
+// MODE screen: selectable tokens laid out like the TI-84's MODE menu
+const MODE_ROWS = [
+  { id: 'key', row: 1, tokens: [{ t: 'EDIT', col: 0, v: 'edit' }, { t: 'DEL', col: 5, v: 'delete' }, { t: 'ALIGN', col: 9, v: 'align' }] },
+  { id: 'effort', row: 2, tokens: [{ t: 'LOW', col: 4, v: 'low' }, { t: 'MED', col: 8, v: 'medium' }, { t: 'HIGH', col: 12, v: 'high' }] },
+  { id: 'cam', row: 3, tokens: [{ t: '0.5X', col: 4, v: 'uw' }, { t: '1X', col: 9, v: 'wide' }] },
+  { id: 'misc', row: 4, tokens: [{ t: 'ANS', col: 0, v: 'ans' }, { t: 'PIC', col: 4, v: 'pic' }, { t: 'OFF', col: 8, v: 'off' }, { t: 'EXIT', col: 12, v: 'exit' }] },
+];
+
+const ALIGN_TEXT = {
+  1: ['ALIGN 1/3', 'TAP TOP-LEFT', 'CORNER OF THIS', 'WINDOW'],
+  2: ['ALIGN 2/3', 'TAP BOTTOM-RIGHT', 'CORNER OF THIS', 'WINDOW'],
+  3: ['ALIGN 3/3', 'DRAG UNTIL THE', 'KEYS SIT IN', 'THEIR HOLES', '', 'TAP:SAVE', 'HOLD:START OVER'],
+  bad: ['TRY AGAIN', 'TAP TOP-LEFT', 'CORNER OF THIS', 'WINDOW'],
+};
+const ALIGN_HELP = {
+  1: 'Tap the TOP-LEFT corner of the screen window.',
+  2: 'Now tap the BOTTOM-RIGHT corner of the screen window.',
+  3: 'Drag inside the window until every key sits centered in its hole, then tap once to save. Press and hold to start over.',
+};
+
+/* ================= SCREENS ================= */
+function render() {
+  cls();
+  const blink = Math.floor(tick / 5) % 2 === 0;
+  switch (state) {
+    case 'off': break;
+    case 'home': {
+      const vis = homeLines.slice(-(ROWS - 1));
+      vis.forEach((l, i) => drawText(0, i, l));
+      if (blink) drawChar(0, vis.length, second ? '↑' : ' ', true);
+      break;
+    }
+    case 'capturing':
+      drawText(0, 0, 'SCANNING...');
+      drawText(0, 2, 'HOLD STEADY');
+      break;
+    case 'solving':
+      drawText(0, 0, 'SOLVING...');
+      if (solveImg) for (let y = 0; y < PREVIEW_H; y++) for (let x = 0; x < W; x++) if (solveImg[y * W + x]) px(x, 9 + y, 1);
+      break;
+    case 'answer': {
+      // the last column holds the TI-style ▲/▼ scroll arrows
+      const max = Math.max(0, ansLines.length - ROWS);
+      for (let r = 0; r < ROWS; r++) {
+        const l = ansLines[scroll + r]; if (!l) continue;
+        const col = l.align === 'right' ? (COLS - 1) - len(l.t) : 0;
+        drawText(Math.max(0, col), r, l.t, !!l.inv);
+      }
+      if (scroll > 0) drawChar(COLS - 1, 0, '▲');
+      if (scroll < max) drawChar(COLS - 1, ROWS - 1, '▼');
+      break;
+    }
+    case 'error':
+      drawText(0, 0, ('ERR:' + errInfo.code).slice(0, COLS));
+      drawText(0, 1, '1:', true); drawText(2, 1, 'Quit');
+      wrap(errInfo.detail || '', COLS).slice(0, ROWS - 3).forEach((l, i) => drawText(0, 3 + i, l));
+      break;
+    case 'mode':
+    case 'keyentry': {
+      const k = getKey();
+      drawText(0, 0, 'KEY:' + (k ? '...' + k.slice(-4) : 'NONE'));
+      drawText(0, 2, 'EFF');
+      drawText(0, 3, 'CAM');
+      drawText(0, 6, MODEL_LABEL);
+      MODE_ROWS.forEach((row, ri) => row.tokens.forEach((tok, ti) => {
+        const selected = !!CHOICE[row.id] && tok.v === CHOICE[row.id][1]();
+        const isCur = modeCur.r === ri && modeCur.t === ti && state === 'mode';
+        let inv = selected;
+        if (isCur) inv = CHOICE[row.id] ? (blink ? !selected : selected) : blink;
+        drawText(tok.col, row.row, tok.t, inv);
+      }));
+      break;
+    }
+    case 'align': {
+      const lines = ALIGN_TEXT[align.bad ? 'bad' : align.step];
+      lines.forEach((l, i) => drawText(0, i, l, i === 0));
+      break;
+    }
+  }
+  // TI run indicator: a dashed line marching down the top-right corner while busy
+  if (busy) for (let y = 0; y < 8; y++) px(W - 1, y, (y + tick) % 4 < 2 ? 1 : 0);
+  paint();
+}
+
+function goHome(blank) { state = 'home'; homeLines = blank ? [] : introLines(); }
+function openMode() {
+  state = 'mode';
+  modeCur = getKey() ? { r: 1, t: choiceIndex(MODE_ROWS[1]) } : { r: 0, t: 0 };
+}
+function showError(code, detail) {
+  errInfo = { code: String(code).toUpperCase(), detail: cleanText(detail || '') };
+  state = 'error';
+}
+function buildAnswer(res) {
+  // header shows which question was solved, as labelled on the page: "ANSWER #Q3"
+  const label = cleanText(res.label || '').replace(/\s+/g, ' ').trim();
+  const TW = COLS - 1;                                    // last column is kept for the scroll arrows
+  const lines = [{ t: label ? ('ANSWER #' + label).slice(0, TW) : 'ANSWER', inv: true }];
+  const a = wrap(cleanText(res.answer) || '?', TW);
+  const right = a.length <= 2;                           // short results sit on the right, like a TI result
+  a.forEach(t => lines.push({ t, align: right ? 'right' : 'left' }));
+  if (res.steps && res.steps.length) {
+    lines.push({ t: 'STEPS', inv: true });
+    res.steps.forEach((s, i) => wrap(`${i + 1}:${cleanText(s)}`, TW).forEach(t => lines.push({ t })));
+  }
+  lines.push({ t: 'Done', align: 'right' });
+  return lines;
+}
+function showAnswer(res) { ansLines = buildAnswer(res); scroll = 0; state = 'answer'; }
+function showAns() {
+  let last = null;
+  try { last = JSON.parse(store.get(LS.last) || 'null'); } catch {}
+  if (last) showAnswer(last); else showError('NO ANS', 'Nothing solved yet.');
+}
+
+/* ================= LAST PICTURE VIEWER =================
+   The exact JPEG last sent to Claude, over the LCD.
+   Tap = zoom to full width (swipe up/down to pan) and back; hold = close. */
+const picView = document.getElementById('picView'), picImg = document.getElementById('picImg');
+let picPan = 0;
+function showPic() {
+  const url = store.get(LS.pic);
+  if (!url) return showError('NO PIC', 'No picture yet. Scan first.');
+  picImg.onload = () => {
+    const kb = Math.round((url.length - url.indexOf(',') - 1) * 3 / 4 / 1024);
+    document.getElementById('picInfo').textContent =
+      'LAST PIC\n' + picImg.naturalWidth + 'x' + picImg.naturalHeight + '\n' + kb + ' KB\n\nTAP:ZOOM\nHOLD:BACK';
+  };
+  picImg.src = url;
+  picPan = 0; picImg.style.transform = '';
+  picView.classList.remove('zoom');
+  state = 'pic';
+  picView.classList.add('show');
+}
+function picZoom() {
+  picPan = 0; picImg.style.transform = '';
+  picView.classList.toggle('zoom');
+}
+function picPanBy(dy) {
+  if (!picView.classList.contains('zoom')) return;
+  const max = Math.max(0, picImg.clientHeight - picView.clientHeight);
+  picPan = Math.min(max, Math.max(0, picPan + dy));
+  picImg.style.transform = 'translateY(' + (-picPan) + 'px)';
+}
+function closePic() {
+  picView.classList.remove('show', 'zoom');
+  picImg.removeAttribute('src');
+  state = 'mode';
+  render();
+}
+
+/* ================= ALIGNMENT =================
+   Everything is rigid in the case, so one scale + one offset is enough:
+   1) tap the window's top-left corner, 2) its bottom-right corner, 3) drag to fine-tune, tap to save. */
+const alignLayer = document.getElementById('alignLayer');
+const alignMsg = document.getElementById('alignMsg');
+function setAlignStep(step) {
+  align.step = step;
+  alignLayer.classList.add('show');
+  alignMsg.classList.add('show');
+  alignMsg.textContent = ALIGN_HELP[step] || '';
+}
+function startAlign() {
+  if (busy) return;
+  align = { step: 1, backup: { ...cal }, p1: null, bad: false };
+  state = 'align';
+  setAlignStep(1);
+}
+function finishAlign(save) {
+  if (save) { cal.saved = true; store.set(LS.cal, JSON.stringify(cal)); }
+  else { cal = align.backup; layout(); }
+  alignLayer.classList.remove('show'); alignMsg.classList.remove('show');
+  align = null;
+  goHome(false);
+}
+function ping(x, y) {
+  const p = document.createElement('div'); p.className = 'ping';
+  p.style.left = x + 'px'; p.style.top = y + 'px';
+  document.body.appendChild(p); setTimeout(() => p.remove(), 700);
+}
+function alignCorners(p1, p2) {
+  const mw = (p2.x - p1.x) / LCD.w, mh = (p2.y - p1.y) / LCD.h;     // measured px per mm
+  if (!(mw > 2 && mh > 2 && mw < 30 && mh < 30)) return false;
+  const s = KNOWN_SCALE || (mw + mh) / 2;
+  if (KNOWN_SCALE && (mw < s * 0.6 || mh < s * 0.5)) return false;  // taps far too close together
+  const cx = (p1.x + p2.x) / 2, cy = (p1.y + p2.y) / 2;
+  Object.assign(cal, { s, ox: cx - (LCD.x + LCD.w / 2) * s, oy: cy - (LCD.y + LCD.h / 2) * s });
+  layout();
+  return true;
+}
+function nudge(dx, dy) { cal.ox += dx; cal.oy += dy; layout(); }
+const AL = { start: null, last: null, moved: false, hold: null, holdFired: false };
+alignLayer.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (!align) return;
+  AL.start = AL.last = { x: e.clientX, y: e.clientY }; AL.moved = false; AL.holdFired = false;
+  clearTimeout(AL.hold);
+  AL.hold = setTimeout(() => {           // press-and-hold: start over
+    if (AL.moved) return;
+    AL.holdFired = true; buzz();
+    cal = { ...align.backup }; layout(); align.p1 = null; align.bad = false; setAlignStep(1); render();
+  }, 700);
+});
+alignLayer.addEventListener('pointermove', e => {
+  if (!align || !AL.start) return;
+  const x = e.clientX, y = e.clientY;
+  if (Math.hypot(x - AL.start.x, y - AL.start.y) > 8) { AL.moved = true; clearTimeout(AL.hold); }
+  if (align.step === 3 && AL.moved) nudge((x - AL.last.x) * 0.5, (y - AL.last.y) * 0.5);   // half speed
+  AL.last = { x, y };
+});
+alignLayer.addEventListener('pointerup', () => {
+  clearTimeout(AL.hold);
+  if (!align || !AL.start || AL.holdFired) { AL.start = null; return; }
+  const { x, y } = AL.start, wasDrag = AL.moved;
+  AL.start = null;
+  if (align.step === 1) {
+    ping(x, y); buzz();
+    align.p1 = { x, y }; align.bad = false; setAlignStep(2);
+  } else if (align.step === 2) {
+    ping(x, y); buzz();
+    if (alignCorners(align.p1, { x, y })) setAlignStep(3);
+    else { align.bad = true; setAlignStep(1); }
+  } else if (align.step === 3 && !wasDrag) {
+    buzz(); finishAlign(true);
+  }
+  render();
+});
+alignLayer.addEventListener('pointercancel', () => { clearTimeout(AL.hold); AL.start = null; });
+function alignKey(k) {   // keyboard / physical-key fallback
+  const n = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[k];
+  if (n) nudge(n[0], n[1]);
+  else if (k === 'enter') finishAlign(true);
+  else if (k === 'clear') { cal = { ...align.backup }; layout(); align.p1 = null; setAlignStep(1); }
+  else if (k === 'mode') finishAlign(false);
+}
+
+/* ================= KEY ENTRY OVERLAY ================= */
+const entry = document.getElementById('entry');
+const keyInput = document.getElementById('keyInput');
+function openKeyEntry() {
+  state = 'keyentry';
+  keyInput.value = '';
+  entry.classList.add('show');
+  setTimeout(() => keyInput.focus(), 50);
+}
+function closeKeyEntry(save) {
+  if (save) {
+    const v = keyInput.value.trim().replace(/\s+/g, '');
+    if (!v) return;
+    store.set(LS.key, v);
+    modeCur = { r: 1, t: choiceIndex(MODE_ROWS[1]) };
+  }
+  keyInput.blur();
+  entry.classList.remove('show');
+  state = 'mode';
+  window.scrollTo(0, 0);
+}
+document.getElementById('keySave').addEventListener('click', () => closeKeyEntry(true));
+document.getElementById('keyCancel').addEventListener('click', () => closeKeyEntry(false));
+keyInput.addEventListener('keydown', e => {
+  e.stopPropagation();
+  if (e.key === 'Enter') closeKeyEntry(true);
+  if (e.key === 'Escape') closeKeyEntry(false);
+});
+
+/* ================= KEY HANDLING =================
+   In the case, the bottom two rows (on, enter, 0-3 ...) are solid, so their jobs
+   also live on reachable keys: del = clear, vars = last answer, SCAN = enter. */
+function modeKey(k) {
+  const row = MODE_ROWS[modeCur.r];
+  if (k === 'up' || k === 'down') {
+    modeCur.r = (modeCur.r + (k === 'up' ? -1 : 1) + MODE_ROWS.length) % MODE_ROWS.length;
+    const nr = MODE_ROWS[modeCur.r];
+    modeCur.t = CHOICE[nr.id] ? choiceIndex(nr) : 0;
+  } else if (k === 'left' || k === 'right') {
+    modeCur.t = (modeCur.t + (k === 'left' ? -1 : 1) + row.tokens.length) % row.tokens.length;
+  } else if (k === 'enter') {
+    const tok = row.tokens[modeCur.t];
+    if (CHOICE[row.id]) store.set(CHOICE[row.id][0], tok.v);
+    else if (tok.v === 'edit') openKeyEntry();
+    else if (tok.v === 'delete') store.del(LS.key);
+    else if (tok.v === 'align') startAlign();
+    else if (tok.v === 'ans') showAns();
+    else if (tok.v === 'pic') showPic();
+    else if (tok.v === 'off') { prevState = 'home'; homeLines = introLines(); state = 'off'; }
+    else if (tok.v === 'exit') goHome(false);
+  } else if (k === 'clear' || k === 'mode') {
+    goHome(false);
+  } else if (k === 'scan') {
+    scan();
+  }
+}
+
+function handle(k) {
+  if (state === 'keyentry') return;
+  if (k === 'del') k = 'clear';
+  if (state === 'pic') {
+    if (k === 'up' || k === 'down') picPanBy(k === 'down' ? 30 : -30);
+    else if (k === 'enter' || k === 'scan') picZoom();
+    else closePic();
+    return;
+  }
+  if (state === 'off') { if (k === 'on' || k === 'clear' || k === 'scan') state = prevState === 'off' ? 'home' : prevState; return; }
+
+  const sec = second;
+  if (k === '2nd') { second = !second; return; }
+  second = false;
+
+  if (state === 'align') { if (align && align.step === 3) alignKey(k); return; }
+
+  if (busy) {
+    if (k === 'on') { abortReason = 'break'; busy.abort(); }
+    else if (k === 'clear') { abortReason = 'clear'; busy.abort(); }
+    return;
+  }
+
+  if (sec) {
+    if (k === 'mode') return goHome(false);                       // quit
+    if (k === 'on') { prevState = state; state = 'off'; return; }  // off
+    if (k === 'neg') return showAns();                            // ans
+    return;
+  }
+  if (k === 'vars' && state !== 'mode') return showAns();
+
+  switch (state) {
+    case 'error':
+      if (k === '1' || k === 'enter' || k === 'clear') goHome(false);
+      else if (k === 'mode') openMode();
+      else if (k === 'scan') scan();
+      return;
+    case 'mode':
+      return modeKey(k);
+    case 'answer': {
+      const max = Math.max(0, ansLines.length - ROWS);
+      if (k === 'up') scroll = Math.max(0, scroll - 1);
+      else if (k === 'down') scroll = Math.min(max, scroll + 1);
+      else if (k === 'left') scroll = 0;
+      else if (k === 'right') scroll = max;
+      else if (k === 'clear') goHome(true);
+      else if (k === 'enter' || k === 'scan') scan();
+      else if (k === 'mode') openMode();
+      return;
+    }
+    case 'home':
+      if (k === 'clear') homeLines = [];
+      else if (k === 'enter' || k === 'scan') scan();
+      else if (k === 'mode') openMode();
+      return;
+  }
+}
+
+function buzz() { if (navigator.vibrate) { try { navigator.vibrate(8); } catch {} } }
+const REPEAT = new Set(['up', 'down', 'left', 'right']);
+function bindKey(btn, idFn) {
+  let rpt = null, dly = null;
+  const stop = () => {
+    btn.classList.remove('down'); if (btn === dpadEl) btn.className = 'key';
+    clearTimeout(dly); clearInterval(rpt); dly = rpt = null;
+  };
+  btn.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    const id = idFn(e);
+    btn.classList.add('down'); buzz();
+    handle(id); render();
+    if (REPEAT.has(id)) dly = setTimeout(() => { rpt = setInterval(() => { handle(id); render(); }, 80); }, 380);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, stop));
+  btn.addEventListener('contextmenu', e => e.preventDefault());
+}
+
+/* ================= CAMERA (silent capture) ================= */
+const video = document.getElementById('cam');
+let stream = null;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function err(code, detail) { const e = new Error(detail || code); e.code = code; e.detail = detail; return e; }
+function stopCamera() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null; }
+function withTimeout(p, ms) { return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]); }
+
+/* 0.5x = the iPhone's separate ultra-wide camera. A web page can't use the Camera
+   app's zoom control, so pick that camera by its name ("Back Ultra Wide Camera").
+   Names are only visible after camera permission, so the first scan opens the
+   normal back camera, finds the ultra-wide and switches; its id is remembered
+   so later scans open it directly. Phones without one keep the normal camera. */
+const SIZE = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+const gum = video => navigator.mediaDevices.getUserMedia({ audio: false, video: { ...SIZE, ...video } });
+const stopStream = s => s.getTracks().forEach(t => t.stop());
+async function openCamera() {
+  const back = { facingMode: { ideal: 'environment' } };
+  if (getCam() !== 'uw') return gum(back);
+  const saved = store.get(LS.uwId);
+  if (saved) {
+    try { return await gum({ deviceId: { exact: saved } }); } catch { store.del(LS.uwId); }
+  }
+  const s = await gum(back);
+  let uw = null;
+  try {
+    uw = (await navigator.mediaDevices.enumerateDevices())
+      .find(d => d.kind === 'videoinput' && /ultra.?wide/i.test(d.label));
+  } catch {}
+  if (!uw) return s;
+  const cur = s.getVideoTracks()[0];
+  if (cur && cur.getSettings().deviceId === uw.deviceId) { store.set(LS.uwId, uw.deviceId); return s; }
+  stopStream(s);
+  try {
+    const s2 = await gum({ deviceId: { exact: uw.deviceId } });
+    store.set(LS.uwId, uw.deviceId);
+    return s2;
+  } catch {
+    return gum(back);
+  }
+}
+
+async function captureFrame(signal) {
+  if (!window.isSecureContext) throw err('NEED HTTPS', 'Host on GitHub Pages (https).');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw err('NO CAMERA', 'Camera not available.');
+  try {
+    stream = await openCamera();
+  } catch (e) {
+    if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) throw err('CAM DENIED', 'Allow camera in Settings.');
+    if (e && (e.name === 'NotFoundError' || e.name === 'OverconstrainedError')) throw err('NO CAMERA', 'No camera found.');
+    throw err('CAMERA', (e && e.message) || 'Could not start camera.');
+  }
+  if (signal.aborted) throw new DOMException('aborted', 'AbortError');
+  video.srcObject = stream;
+  try { await video.play(); } catch {}
+  if (video.readyState < 2 || !video.videoWidth) {
+    await withTimeout(new Promise(r => video.addEventListener('loadeddata', r, { once: true })), 4000).catch(() => {});
+  }
+  await sleep(900);
+  if (signal.aborted) throw new DOMException('aborted', 'AbortError');
+
+  let source = null, sw = 0, sh = 0;
+  const track = stream.getVideoTracks()[0];
+  if ('ImageCapture' in window && track) {
+    try {
+      const blob = await withTimeout(new ImageCapture(track).takePhoto(), 3500);
+      const bmp = await createImageBitmap(blob);
+      source = bmp; sw = bmp.width; sh = bmp.height;
+    } catch {}
+  }
+  if (!source) {
+    if (!video.videoWidth) throw err('CAMERA', 'Camera produced no image.');
+    source = video; sw = video.videoWidth; sh = video.videoHeight;
+  }
+  const MAX = 1568;
+  const k = Math.min(1, MAX / Math.max(sw, sh));
+  const c = document.createElement('canvas');
+  c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+  c.getContext('2d').drawImage(source, 0, 0, c.width, c.height);
+  stopCamera();
+  return c;
+}
+
+/* Atkinson-dither the photo into a 96x55 preview under "SOLVING..." */
+const PREVIEW_H = H - 9;
+function ditherPreview(src) {
+  const w = W, h = PREVIEW_H;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x2 = c.getContext('2d');
+  x2.fillStyle = '#fff'; x2.fillRect(0, 0, w, h);
+  const k = Math.max(w / src.width, h / src.height);      // cover: fill the area
+  const dw = src.width * k, dh = src.height * k;
+  x2.drawImage(src, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  const d = x2.getImageData(0, 0, w, h).data;
+  const lum = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) lum[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+  const sorted = Array.from(lum).sort((a, b) => a - b);
+  const lo = sorted[Math.floor(sorted.length * 0.03)], hi = sorted[Math.floor(sorted.length * 0.97)];
+  const span = Math.max(1, hi - lo);
+  for (let i = 0; i < lum.length; i++) lum[i] = Math.min(255, Math.max(0, (lum[i] - lo) * 255 / span));
+  const out = new Uint8Array(w * h);
+  const add = (x, y, e) => { if (x >= 0 && x < w && y < h) lum[y * w + x] += e; };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, old = lum[i], nv = old < 128 ? 0 : 255;
+    out[i] = nv === 0 ? 1 : 0;
+    const e = (old - nv) / 8;
+    add(x + 1, y, e); add(x + 2, y, e); add(x - 1, y + 1, e); add(x, y + 1, e); add(x + 1, y + 1, e); add(x, y + 2, e);
+  }
+  return out;
+}
+
+/* ================= CLAUDE API ================= */
+async function callClaude(b64, signal, withFallback) {
+  const body = {
+    model: MODEL,
+    max_tokens: 16000,
+    output_config: { effort: getEffort() },
+    system: SYSTEM_PROMPT,
+    messages: [{
+      role: 'user',
+      content: [
+        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64 } },
+        { type: 'text', text: 'Solve the problem or answer the question in this photo.' },
+      ],
+    }],
+  };
+  const headers = {
+    'content-type': 'application/json',
+    'x-api-key': getKey(),
+    'anthropic-version': '2026-10-21',
+    'anthropic-dangerous-direct-browser-access': 'true',
+  };
+  if (withFallback) {
+    body.fallbacks = 'default';
+    headers['anthropic-beta'] = 'server-side-fallback-2026-07-01';
+  }
+  let res;
+  try {
+    res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers, body: JSON.stringify(body), signal });
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw e;
+    throw err('NETWORK', 'Check your connection.');
+  }
+  let data = null;
+  try { data = await res.json(); } catch {}
+  if (!res.ok) {
+    const msg = (data && data.error && data.error.message) || ('HTTP ' + res.status);
+    if (withFallback && res.status === 400 && /fallback/i.test(msg)) return callClaude(b64, signal, false);
+    if (res.status === 401) throw err('INVALID KEY', 'Re-enter the key in the menu.');
+    if (res.status === 403) throw err('PERMISSION', msg);
+    if (res.status === 400 && /credit|billing|balance/i.test(msg)) throw err('NO CREDITS', 'Add credits in the Claude Console.');
+    if (res.status === 413) throw err('IMAGE SIZE', msg);
+    if (res.status === 429) throw err('RATE LIMIT', 'Wait, then try again.');
+    if (res.status >= 500) throw err('SERVER BUSY', 'Try again shortly.');
+    throw err('API ' + res.status, msg);
+  }
+  if (data.stop_reason === 'refusal') throw err('REFUSED', 'Claude declined this one.');
+  const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+  if (!text) throw err('NO ANSWER', 'Empty reply. Try again.');
+  return parseAnswer(text);
+}
+
+function parseAnswer(text) {
+  let t = text.replace(/\r/g, '');
+  let label = '';
+  const pm = t.match(/^\s*PROBLEM\s*:\s*(.*)$/im);
+  if (pm) {
+    label = pm[1].trim().replace(/^["']|["']$/g, '');
+    if (/^(none|n\/a|-+|unlabeled|unknown)$/i.test(label)) label = '';
+    t = t.replace(pm[0], '');
+  }
+  const am = t.match(/ANSWER\s*:\s*([\s\S]*?)(?:\n\s*STEPS\s*:|$)/i);
+  const sm = t.match(/STEPS\s*:\s*([\s\S]*)$/i);
+  let answer, steps;
+  if (am) {
+    answer = am[1].trim().replace(/\n+/g, ' ');
+    steps = sm ? sm[1].split('\n') : [];
+  } else {
+    const all = t.split('\n').filter(s => s.trim());
+    answer = all[0] || '?';
+    steps = all.slice(1);
+  }
+  steps = steps.map(s => s.replace(/^\s*(?:\d+\s*[.):]|[-*•])\s*/, '').trim()).filter(Boolean);
+  return { label, answer, steps };
+}
+
+/* ================= SCAN FLOW ================= */
+async function scan() {
+  if (busy) return;
+  if (!getKey()) return showError('NO API KEY', 'Hold the window, then choose EDIT.');
+  const ac = new AbortController();
+  busy = ac; abortReason = null; solveImg = null;
+  state = 'capturing';
+  try {
+    const shot = await captureFrame(ac.signal);
+    solveImg = ditherPreview(shot);
+    state = 'solving';
+    const url = shot.toDataURL('image/jpeg', 0.85);
+    store.del(LS.pic); store.set(LS.pic, url);                        // saved before solving, so failed scans can be checked too
+    const result = await callClaude(url.split(',')[1], ac.signal, true);
+    store.set(LS.last, JSON.stringify(result));
+    showAnswer(result);
+  } catch (e) {
+    if (ac.signal.aborted || (e && e.name === 'AbortError')) {
+      if (abortReason === 'break') showError('BREAK', ''); else goHome(true);
+    } else {
+      showError(e.code || 'ERROR', e.detail || e.message);
+    }
+  } finally {
+    stopCamera();
+    busy = null;
+  }
+}
+
+/* ================= KEYBOARD (desktop testing) ================= */
+const KB = {
+  Enter: 'enter', Escape: 'clear', Backspace: 'clear', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+  s: 'scan', S: 'scan', m: 'mode', M: 'mode', a: 'vars', A: 'vars', '1': '1',
+};
+window.addEventListener('keydown', e => {
+  const k = KB[e.key]; if (!k || state === 'keyentry') return;
+  e.preventDefault(); handle(k); render();
+});
+
+/* ================= WINDOW GESTURES =================
+   In the case the screen window is the biggest control:
+   tap = scan / select, swipe = scroll / move highlight, press-and-hold = menu / back / cancel. */
+const G = { start: null, last: null, moved: false, hold: null, holdFired: false, acc: 0 };
+function windowTap() {
+  if (state === 'off') { state = 'home'; return; }
+  if (busy) return;                                   // taps are ignored while solving (hold cancels)
+  switch (state) {
+    case 'home':
+      if (needsAlign()) startAlign();
+      else if (!getKey()) openMode();
+      else scan();
+      break;
+    case 'answer': case 'error': goHome(true); break;
+    case 'mode': modeKey('enter'); break;
+    case 'pic': picZoom(); break;
+  }
+}
+function windowHold() {
+  if (busy) { abortReason = 'clear'; busy.abort(); return; }
+  if (state === 'off') goHome(false);
+  else if (state === 'pic') closePic();
+  else if (state === 'mode') goHome(false);
+  else if (state !== 'keyentry' && state !== 'align') openMode();
+}
+lcdPanel.addEventListener('pointerdown', e => {
+  if (state === 'keyentry' || entry.contains(e.target)) return;
+  e.preventDefault();
+  G.start = G.last = { x: e.clientX, y: e.clientY }; G.moved = false; G.holdFired = false; G.acc = 0;
+  clearTimeout(G.hold);
+  G.hold = setTimeout(() => {
+    if (G.moved) return;
+    G.holdFired = true; buzz(); windowHold(); render();
+  }, 650);
+});
+lcdPanel.addEventListener('pointermove', e => {
+  if (!G.start) return;
+  const x = e.clientX, y = e.clientY;
+  if (!G.moved && Math.hypot(x - G.start.x, y - G.start.y) > 10) { G.moved = true; clearTimeout(G.hold); }
+  if (G.moved && state === 'answer') {               // continuous scroll, one text line per line height
+    G.acc += G.last.y - y;
+    const step = Math.max(10, lcdBox.h / ROWS);
+    while (Math.abs(G.acc) >= step) { handle(G.acc > 0 ? 'down' : 'up'); G.acc -= Math.sign(G.acc) * step; }
+    render();
+  } else if (G.moved && state === 'pic') {
+    picPanBy(G.last.y - y);
+  }
+  G.last = { x, y };
+});
+function endGesture(e) {
+  clearTimeout(G.hold);
+  if (!G.start || G.holdFired) { G.start = null; return; }
+  const dx = e.clientX - G.start.x, dy = e.clientY - G.start.y;
+  const moved = G.moved;
+  G.start = null;
+  if (!moved) { buzz(); windowTap(); }
+  else if (state === 'mode') {                       // one swipe = one step in the menu
+    const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+    modeKey(dir);
+  } else if (state === 'answer' && Math.abs(dx) > 40 && Math.abs(dx) > 2 * Math.abs(dy)) {
+    handle(dx < 0 ? 'left' : 'right');               // sideways swipe: left = top, right = end
+  }
+  render();
+}
+lcdPanel.addEventListener('pointerup', endGesture);
+lcdPanel.addEventListener('pointercancel', () => { clearTimeout(G.hold); G.start = null; });
+
+/* ================= BOOT ================= */
+buildFace();
+layout();
+homeLines = introLines();
+let lastW = window.innerWidth;
+window.addEventListener('resize', () => {
+  if (state === 'keyentry') return;               // iOS keyboard resizes the viewport; keep the layout still
+  if (!cal.saved && window.innerWidth !== lastW) cal = defaultCal();
+  lastW = window.innerWidth;
+  layout();
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && busy && state === 'capturing') { abortReason = 'clear'; busy.abort(); } });
+setInterval(() => { tick++; render(); }, 100);
+render();
+})();
+</script>
+</body>
+</html>
