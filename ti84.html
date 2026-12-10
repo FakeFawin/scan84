@@ -94,7 +94,8 @@
   #picView.show { display: block; }
   #picImg { position: absolute; left: 4%; top: 4%; height: 92%; width: auto; border: 1px solid var(--ink); }
   #picInfo { position: absolute; right: 5%; top: 50%; transform: translateY(-50%); text-align: right;
-    color: var(--ink); font: 700 12px/1.4 ui-monospace, Menlo, "Courier New", monospace; white-space: pre; }
+    color: var(--ink); font: 700 11px/1.35 ui-monospace, Menlo, "Courier New", monospace; white-space: pre-wrap;
+    max-width: 44%; overflow-wrap: anywhere; }
   #picView.zoom #picImg { left: 0; top: 0; width: 100%; height: auto; border: 0; }
   #picView.zoom #picInfo { display: none; }
 
@@ -144,7 +145,7 @@ const MODEL = 'claude-opus-5-5';
 const MODEL_LABEL = 'OPUS 5.5';
 // key / effort / last answer / last photo are shared with the SCAN-36X page; alignment is per page
 const LS = { key: 'scan84.key', effort: 'scan84.effort', last: 'scan84.last', pic: 'scan36.pic', cal: 'scan84case.cal',
-  cam: 'scan84.cam', uwId: 'scan84.uwId' };
+  cam: 'scan84.cam', uwId: 'scan84.uwId', camInfo: 'scan84.camInfo' };
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
@@ -181,7 +182,7 @@ const C = {
   rowA: 74, rowB: 84, keyH: 6.5,
   main0: 95, mainPitch: 11.5, mainH: 7,
   dpadD: 21,
-  lcdW: 58, lcdH: 45, lcdTop: 13,
+  lcdW: 63, lcdH: 42, lcdTop: 13,       // TI-84 Plus screen: about 63 x 42 mm (3:2, like its 96x64 dots)
   liveMargin: 0.8,                       // a hole must sit this far inside the display to be open
 };
 const mmX = col => (col - 3) * C.pitch + C.scrW / 2;
@@ -491,7 +492,7 @@ function layout() {
   const pl = X(LCD.x - bleed), pt = Y(LCD.y - bleed);
   const pw = (LCD.w + 2 * bleed) * s, ph = (LCD.h + 2 * bleed) * s;
   Object.assign(lcdPanel.style, { left: pl + 'px', top: pt + 'px', width: pw + 'px', height: ph + 'px' });
-  const pitch = Math.min((LCD.w - 4) / W, (LCD.h - 4) / H) * s;    // CSS px per dot
+  const pitch = Math.min((LCD.w - 1.5) / W, (LCD.h - 1.5) / H) * s; // CSS px per dot: dots fill the screen
   const dpr = window.devicePixelRatio || 1;
   S = Math.max(2, Math.round(pitch * dpr));
   canvas.width = W * S; canvas.height = H * S;
@@ -680,7 +681,8 @@ function showPic() {
   picImg.onload = () => {
     const kb = Math.round((url.length - url.indexOf(',') - 1) * 3 / 4 / 1024);
     document.getElementById('picInfo').textContent =
-      'LAST PIC\n' + picImg.naturalWidth + 'x' + picImg.naturalHeight + '\n' + kb + ' KB\n\nTAP:ZOOM\nHOLD:BACK';
+      'LAST PIC\n' + picImg.naturalWidth + 'x' + picImg.naturalHeight + '\n' + kb + ' KB\n' +
+      (store.get(LS.camInfo) || '') + '\n\nTAP:ZOOM\nHOLD:BACK';
   };
   picImg.src = url;
   picPan = 0; picImg.style.transform = '';
@@ -932,38 +934,64 @@ function err(code, detail) { const e = new Error(detail || code); e.code = code;
 function stopCamera() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null; }
 function withTimeout(p, ms) { return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]); }
 
-/* 0.5x = the iPhone's separate ultra-wide camera. A web page can't use the Camera
-   app's zoom control, so pick that camera by its name ("Back Ultra Wide Camera").
-   Names are only visible after camera permission, so the first scan opens the
-   normal back camera, finds the ultra-wide and switches; its id is remembered
-   so later scans open it directly. Phones without one keep the normal camera. */
+/* 0.5x on an iPhone is the separate ultra-wide camera. A web page can't use the
+   Camera app's zoom control, so pick the camera directly:
+   1) "Back Ultra Wide Camera" by name, or
+   2) the "Back Dual Wide" / "Back Triple" camera zoomed all the way out (its minimum zoom is 0.5x).
+   Camera names are only visible after camera permission, so the first scan opens
+   the normal back camera, looks at the list and switches. iOS needs a moment
+   after one camera stops before another will start, so switches wait and retry.
+   What was used is saved and shown on the PIC screen (menu -> PIC). */
 const SIZE = { width: { ideal: 1920 }, height: { ideal: 1080 } };
 const gum = video => navigator.mediaDevices.getUserMedia({ audio: false, video: { ...SIZE, ...video } });
 const stopStream = s => s.getTracks().forEach(t => t.stop());
+const BACK = { facingMode: { ideal: 'environment' } };
+async function gumRetry(video) {
+  for (let i = 0; i < 3; i++) {
+    try { return await gum(video); } catch (e) {
+      if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) throw e;
+      await sleep(350);
+    }
+  }
+  return null;
+}
+async function zoomOut(s) {             // multi-lens cameras: lowest zoom = the ultra-wide (0.5x)
+  const t = s.getVideoTracks()[0];
+  const caps = t && t.getCapabilities ? t.getCapabilities() : {};
+  if (caps.zoom && caps.zoom.min < ((t.getSettings().zoom) || 1)) {
+    try { await t.applyConstraints({ advanced: [{ zoom: caps.zoom.min }] }); } catch {}
+  }
+  return s;
+}
+function describe(s, note) {
+  const t = s.getVideoTracks()[0], st = (t && t.getSettings()) || {};
+  const name = ((t && t.label) || '?').replace(/^Back\s+/i, '').replace(/\s*Camera$/i, '');
+  store.set(LS.camInfo, ('CAM:' + name + (st.zoom ? ' Z' + (+st.zoom).toFixed(1) : '') + (note ? '\n' + note : '')).toUpperCase());
+  return s;
+}
 async function openCamera() {
-  const back = { facingMode: { ideal: 'environment' } };
-  if (getCam() !== 'uw') return gum(back);
+  if (getCam() !== 'uw') return describe(await gum(BACK), '1X SET IN MENU');
   const saved = store.get(LS.uwId);
   if (saved) {
-    try { return await gum({ deviceId: { exact: saved } }); } catch { store.del(LS.uwId); }
+    const s = await gumRetry({ deviceId: { exact: saved } });
+    if (s) return describe(await zoomOut(s));
+    store.del(LS.uwId);
   }
-  const s = await gum(back);
-  let uw = null;
-  try {
-    uw = (await navigator.mediaDevices.enumerateDevices())
-      .find(d => d.kind === 'videoinput' && /ultra.?wide/i.test(d.label));
-  } catch {}
-  if (!uw) return s;
+  const s = await gum(BACK);
+  let cams = [];
+  try { cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); } catch {}
+  const pick = cams.find(d => /ultra.?wide/i.test(d.label)) || cams.find(d => /dual.?wide|triple/i.test(d.label));
+  if (!pick) {
+    const names = cams.map(d => d.label || '(no name)').join(', ');
+    return describe(await zoomOut(s), 'NO 0.5X FOUND: ' + (names || 'NO LIST'));
+  }
   const cur = s.getVideoTracks()[0];
-  if (cur && cur.getSettings().deviceId === uw.deviceId) { store.set(LS.uwId, uw.deviceId); return s; }
+  if (cur && cur.getSettings().deviceId === pick.deviceId) { store.set(LS.uwId, pick.deviceId); return describe(await zoomOut(s)); }
   stopStream(s);
-  try {
-    const s2 = await gum({ deviceId: { exact: uw.deviceId } });
-    store.set(LS.uwId, uw.deviceId);
-    return s2;
-  } catch {
-    return gum(back);
-  }
+  await sleep(300);
+  const s2 = await gumRetry({ deviceId: { exact: pick.deviceId } });
+  if (s2) { store.set(LS.uwId, pick.deviceId); return describe(await zoomOut(s2)); }
+  return describe(await gum(BACK), 'SWITCH FAILED');
 }
 
 async function captureFrame(signal) {
