@@ -29,51 +29,12 @@
     user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
     touch-action: none; overscroll-behavior: none;
   }
-  #face { position: fixed; inset: 0; background: linear-gradient(180deg, #27282d, var(--face) 40%, #16171a); }
+  #face { position: fixed; inset: 0; background: #000; }
   .abs { position: absolute; }
-  .brand { color: #e9e9ea; font-weight: 700; font-style: italic; white-space: nowrap; transform: translate(-50%, -50%); }
-  .brand b { color: var(--scan); }
 
   /* screen window: the classic gray-green LCD glass with the 96x64 dot matrix in it */
-  #lcdPanel { background: var(--lcd); border-radius: 2px; overflow: hidden; box-shadow: inset 2px 2px 8px rgba(0,0,0,.35); }
+  #lcdPanel { background: var(--lcd); border-radius: 1px; overflow: hidden; box-shadow: inset 2px 2px 8px rgba(0,0,0,.35); }
   #lcd { position: absolute; display: block; }
-
-  /* keys: the button is the touch area, .cap is the key top seen through the case hole */
-  .key {
-    position: absolute; border: 0; padding: 0; margin: 0; background: transparent;
-    display: flex; align-items: center; justify-content: center; cursor: pointer;
-  }
-  .cap {
-    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    border-radius: var(--kr); line-height: 1;
-    color: #f3f3f3; background: var(--k-dark);
-    box-shadow: 0 2px 0 var(--k-dark-edge), inset 0 1px 0 rgba(255,255,255,.1);
-    transition: transform 40ms, filter 40ms;
-  }
-  .key.down .cap { transform: translateY(1px); filter: brightness(.8); }
-  .cap .sub { display: flex; justify-content: space-between; width: 86%; font-size: var(--fs2); font-weight: 700; white-space: nowrap; margin-bottom: .18em; }
-  .cap .s2 { color: var(--l2); } .cap .sa { color: var(--la); }
-  .cap .main { font-size: var(--fs); font-weight: 700; white-space: nowrap; letter-spacing: -.01em; }
-  .cap sup { font-size: .62em; line-height: 0; }
-  .cap.fn .main { font-size: calc(var(--fs) * .9); }
-  .cap.num { background: var(--k-num); color: #1b1c20; box-shadow: 0 2px 0 var(--k-num-edge); }
-  .cap.num .main { font-size: calc(var(--fs) * 1.2); }
-  .cap.op { background: var(--k-op); color: #121316; box-shadow: 0 2px 0 var(--k-op-edge); }
-  .cap.op .main { font-size: calc(var(--fs) * 1.15); }
-  .cap.num .s2, .cap.op .s2 { color: #22609f; } .cap.num .sa, .cap.op .sa { color: #2f7a20; }
-  .cap.second { background: var(--k-2nd); color: #0b1a28; box-shadow: 0 2px 0 var(--k-2nd-edge); }
-  .cap.alpha { background: var(--k-alpha); color: #0f220b; box-shadow: 0 2px 0 var(--k-alpha-edge); }
-  .cap.second .s2, .cap.alpha .s2, .cap.alpha .sa { color: #0b1a28; }
-  .cap.scan { background: var(--scan); color: #2a1f05; box-shadow: 0 2px 0 var(--scan-edge), 0 0 8px rgba(242,193,78,.35); }
-
-  /* round arrow cluster */
-  #dpad { position: absolute; border-radius: 50%; background: #111214; }
-  #dpad .arw {
-    position: absolute; transform: translate(-50%, -50%); border-radius: 30%;
-    background: #3b3d43; color: #ececec; display: flex; align-items: center; justify-content: center;
-    box-shadow: 0 2px 0 #18191c; pointer-events: none; line-height: 1;
-  }
-  #dpad.down-up .up, #dpad.down-down .down, #dpad.down-left .left, #dpad.down-right .right { background: #5a5d65; color: var(--scan); }
 
   /* alignment */
   #alignLayer { position: fixed; inset: 0; z-index: 10; display: none; }
@@ -144,7 +105,7 @@
 const MODEL = 'claude-opus-5-5';
 const MODEL_LABEL = 'OPUS 5.5';
 // key / effort / last answer / last photo are shared with the SCAN-36X page; alignment is per page
-const LS = { key: 'scan84.key', effort: 'scan84.effort', last: 'scan84.last', pic: 'scan36.pic', cal: 'scan84case.cal',
+const LS = { key: 'scan84.key', effort: 'scan84.effort', last: 'scan84.last', pic: 'scan36.pic', cal: 'scan84body.cal',
   cam: 'scan84.cam', uwId: 'scan84.uwId', camInfo: 'scan84.camInfo' };
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -170,76 +131,22 @@ Rules:
 - Plain ASCII calculator notation only: ^ for powers, sqrt(), pi, *, /, <=, >=, !=. No LaTeX, no markdown, no emoji.
 - If the photo has no readable question, reply "ANSWER: NO PROBLEM FOUND" and use STEPS to briefly say what you see and how to retake the photo.`;
 
-/* ================= CASE GEOMETRY (millimetres) =================
-   Taken from the 3D-printed case (case84/scan84_case.scad). Origin = top-left
-   corner of the iPhone 13's display, +x right, +y down. Keep these in step
-   with the .scad parameters if you change the case. */
-const C = {
-  scrW: 64.6, scrH: 139.8, scrR: 8,      // iPhone 13 active display
-  scrTop: 5.75,                          // display top edge, measured from the case's top edge
-  pitch: 13, keyW: 10.4, keyR: 2,        // key columns / holes
-  fnRow: 64.5, fnH: 4.5,                 // rows: mm from the case's top edge
-  rowA: 74, rowB: 84, keyH: 6.5,
-  main0: 95, mainPitch: 11.5, mainH: 7,
-  dpadD: 21,
-  lcdW: 63, lcdH: 42, lcdTop: 13,       // TI-84 Plus screen: about 63 x 42 mm (3:2, like its 96x64 dots)
-  liveMargin: 0.8,                       // a hole must sit this far inside the display to be open
-};
-const mmX = col => (col - 3) * C.pitch + C.scrW / 2;
-const mmY = fromTop => fromTop - C.scrTop;
-const LCD = { x: C.scrW / 2 - C.lcdW / 2, y: mmY(C.lcdTop), w: C.lcdW, h: C.lcdH };
-const DPAD = { x: 1.5 * C.pitch + C.scrW / 2, y: mmY((C.rowA + C.rowB) / 2), d: C.dpadD };
-
-function inScreen(x, y, m) {             // inside the display outline (rounded corners), inset by m
-  const hw = C.scrW / 2 - m, top = m, bot = C.scrH - m, r = Math.max(C.scrR - m, 0);
-  const ax = Math.abs(x - C.scrW / 2);
-  const dx = Math.max(ax - (hw - r), 0), dy = Math.max(top + r - y, y - (bot - r), 0);
-  return ax <= hw && y >= top && y <= bot && dx * dx + dy * dy <= r * r;
-}
-
-/* Key rows, top to bottom: [id, key-top label, 2nd label, alpha label, style] */
-const ROWS_DEF = [
-  { at: C.fnRow, h: C.fnH, fn: true, keys: [
-    ['yeq', 'y=', 'stat plot', 'f1'], ['window', 'window', 'tblset', 'f2'], ['zoom', 'zoom', 'format', 'f3'],
-    ['trace', 'trace', 'calc', 'f4'], ['scan', 'SCAN', 'table', 'f5', 'scan']] },
-  { at: C.rowA, keys: [['2nd', '2nd', '', '', 'second'], ['mode', 'mode', 'quit', ''], ['del', 'del', 'ins', '']] },
-  { at: C.rowB, keys: [['alpha', 'alpha', 'A-lock', '', 'alpha'], ['xt', 'X,T,θ,<i>n</i>', 'link', ''], ['stat', 'stat', 'list', '']] },
-  { main: 0, keys: [['math', 'math', 'test', 'A'], ['apps', 'apps', 'angle', 'B'], ['prgm', 'prgm', 'draw', 'C'], ['vars', 'vars', 'distr', ''], ['clear', 'clear', '', '']] },
-  { main: 1, keys: [['inv', 'x<sup>-1</sup>', 'matrix', 'D'], ['sin', 'sin', 'sin<sup>-1</sup>', 'E'], ['cos', 'cos', 'cos<sup>-1</sup>', 'F'], ['tan', 'tan', 'tan<sup>-1</sup>', 'G'], ['pow', '^', 'π', 'H']] },
-  { main: 2, keys: [['sq', 'x<sup>2</sup>', '√', 'I'], ['comma', ',', 'EE', 'J'], ['lp', '(', '{', 'K'], ['rp', ')', '}', 'L'], ['div', '÷', '<i>e</i>', 'M', 'op']] },
-  { main: 3, keys: [['log', 'log', '10<sup>x</sup>', 'N'], ['7', '7', 'u', 'O', 'num'], ['8', '8', 'v', 'P', 'num'], ['9', '9', 'w', 'Q', 'num'], ['mul', '×', '[', 'R', 'op']] },
-  { main: 4, keys: [['ln', 'ln', '<i>e</i><sup>x</sup>', 'S'], ['4', '4', 'L4', 'T', 'num'], ['5', '5', 'L5', 'U', 'num'], ['6', '6', 'L6', 'V', 'num'], ['sub', '−', ']', 'W', 'op']] },
-  { main: 5, keys: [['sto', 'sto→', 'rcl', 'X'], ['1', '1', 'L1', 'Y', 'num'], ['2', '2', 'L2', 'Z', 'num'], ['3', '3', 'L3', 'θ', 'num'], ['add', '+', 'mem', '"', 'op']] },
-  { main: 6, keys: [['on', 'on', 'off', ''], ['0', '0', 'catalog', '', 'num'], ['dot', '.', '<i>i</i>', ':', 'num'], ['neg', '(−)', 'ans', '?', 'num'], ['enter', 'enter', 'entry', 'solve', 'op']] },
-];
-// Only keys whose hole is open in the case (fully over the display) are drawn; the rest are solid on the case.
-const KEYS = [];
-for (const row of ROWS_DEF) {
-  const at = row.main != null ? C.main0 + row.main * C.mainPitch : row.at;
-  const h = row.h || (row.main != null ? C.mainH : C.keyH);
-  row.keys.forEach(([id, label, l2, la, style], i) => {
-    const k = { id, label, l2, la, style: style || (row.fn ? 'fn' : ''), fn: !!row.fn,
-      x: mmX(i + 1), y: mmY(at), w: C.keyW, h };
-    const m = C.liveMargin;
-    if ([-1, 1].every(sx => [-1, 1].every(sy => inScreen(k.x + sx * k.w / 2, k.y + sy * k.h / 2, m)))) KEYS.push(k);
-  });
-}
-
-/* ================= CALIBRATION =================
-   cal.s = CSS px per mm, (cal.ox, cal.oy) = CSS position of the display's top-left.
-   On an iPhone 12/13/14 home-screen app the viewport IS the display, so the
-   default is exact; the ALIGN menu fine-tunes it for print tolerances. */
-const IPHONE13_PX_PER_MM = 390 / 64.6;
+/* ================= SCREEN WINDOW =================
+   A real TI-84 Plus body sits over the phone; only its screen window shows the
+   phone. Everything outside that window stays black.
+   cal = the visible window in CSS px {x, y, w, h}. The lit LCD bleeds BLEED mm
+   past it on every side (hidden under the body) so a small slip shows no gap. */
+const WIN_MM = { w: 63, h: 42 };          // TI-84 Plus screen window (3:2, like its 96x64 dots)
+const BLEED_MM = 1;
+const IPHONE13_PX_PER_MM = 390 / 64.6;    // iPhone 12/13/14: 390 CSS px across a 64.6 mm display
 const KNOWN_SCALE = (screen.width === 390 && screen.height === 844) ? IPHONE13_PX_PER_MM : 0;
+const pxPerMm = () => KNOWN_SCALE || Math.min(window.innerWidth / 64.6, window.innerHeight / 139.8);
 function defaultCal() {
-  if (KNOWN_SCALE) return { s: KNOWN_SCALE, ox: 0, oy: 0, saved: false };
-  const s = Math.min(window.innerWidth / C.scrW, window.innerHeight / C.scrH);
-  return { s, ox: (window.innerWidth - C.scrW * s) / 2, oy: (window.innerHeight - C.scrH * s) / 2, saved: false };
+  const s = pxPerMm(), w = WIN_MM.w * s, h = WIN_MM.h * s;
+  return { x: (window.innerWidth - w) / 2, y: 13 * s, w, h, saved: false };
 }
-let cal = (() => { try { const c = JSON.parse(store.get(LS.cal) || 'null'); if (c && c.s) return c; } catch {} return defaultCal(); })();
-const X = mm => cal.ox + mm * cal.s;
-const Y = mm => cal.oy + mm * cal.s;
-const needsAlign = () => !KNOWN_SCALE && !cal.saved;
+let cal = (() => { try { const c = JSON.parse(store.get(LS.cal) || 'null'); if (c && c.w > 0 && c.h > 0) return c; } catch {} return defaultCal(); })();
+const needsAlign = () => !cal.saved;     // the phone's spot inside the body varies, so align once
 
 /* ================= 5x7 PIXEL FONT (the classic TI-84 large font) ================= */
 const FONT_SRC = {
@@ -433,80 +340,22 @@ function paint() {
 /* ================= FACE LAYOUT ================= */
 const face = document.getElementById('face');
 const lcdPanel = document.getElementById('lcdPanel');
-const keyEls = [];
-let brandEl, dpadEl;
-
-function buildFace() {
-  brandEl = document.createElement('div');
-  brandEl.className = 'abs brand';
-  brandEl.innerHTML = 'SCAN-84 <b>Plus</b>';
-  face.appendChild(brandEl);
-
-  for (const k of KEYS) {
-    const b = document.createElement('button');
-    b.className = 'key'; b.setAttribute('aria-label', k.id); b.dataset.k = k.id;
-    const sub = (!k.fn && (k.l2 || k.la)) ? `<span class="sub"><span class="s2">${k.l2}</span><span class="sa">${k.la}</span></span>` : '';
-    b.innerHTML = `<span class="cap ${k.style}">${sub}<span class="main">${k.label}</span></span>`;
-    face.appendChild(b); keyEls.push({ el: b, cap: b.firstChild, k });
-    bindKey(b, () => k.id);
-  }
-
-  dpadEl = document.createElement('button');
-  dpadEl.id = 'dpad'; dpadEl.className = 'key'; dpadEl.setAttribute('aria-label', 'arrows');
-  dpadEl.innerHTML = ['up:▲', 'down:▼', 'left:◀', 'right:▶'].map(s => { const [c, a] = s.split(':'); return `<span class="arw ${c}">${a}</span>`; }).join('');
-  face.appendChild(dpadEl);
-  bindKey(dpadEl, e => {
-    const r = dpadEl.getBoundingClientRect();
-    const dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
-    const dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
-    const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
-    dpadEl.className = 'key down-' + dir;
-    return dir;
-  });
-}
-
 let lcdBox = { l: 0, t: 0, w: 0, h: 0 };   // canvas rect inside lcdPanel (CSS px)
 function layout() {
-  const s = cal.s;
-  const root = document.documentElement.style;
-  root.setProperty('--fs', (2.5 * s).toFixed(1) + 'px');
-  root.setProperty('--fs2', (1.45 * s).toFixed(1) + 'px');
-  root.setProperty('--kr', (C.keyR * s).toFixed(1) + 'px');
-
-  // key top = hole + 0.6 mm bleed per side (hidden under the case), touch area = hole + 1.2 mm per side
-  for (const { el, cap, k } of keyEls) {
-    const tw = (k.w + 2.4) * s, th = (k.h + 2.4) * s;
-    Object.assign(el.style, { left: (X(k.x) - tw / 2) + 'px', top: (Y(k.y) - th / 2) + 'px', width: tw + 'px', height: th + 'px' });
-    Object.assign(cap.style, { width: ((k.w + 1.2) * s) + 'px', height: ((k.h + 1.2) * s) + 'px' });
-  }
-  const d = (DPAD.d + 1.2) * s;
-  Object.assign(dpadEl.style, { left: (X(DPAD.x) - d / 2) + 'px', top: (Y(DPAD.y) - d / 2) + 'px', width: d + 'px', height: d + 'px' });
-  const arw = { up: [50, 21, 34, 24], down: [50, 79, 34, 24], left: [21, 50, 24, 34], right: [79, 50, 24, 34] };
-  for (const [c, [ax, ay, aw, ah]] of Object.entries(arw)) {
-    Object.assign(dpadEl.querySelector('.' + c).style, {
-      left: ax + '%', top: ay + '%', width: aw + '%', height: ah + '%', fontSize: (2.2 * s) + 'px' });
-  }
-
-  // screen window (+1.5 mm bleed under the case) with the 96x64 dot matrix centred in it
-  const bleed = 1.5;
-  const pl = X(LCD.x - bleed), pt = Y(LCD.y - bleed);
-  const pw = (LCD.w + 2 * bleed) * s, ph = (LCD.h + 2 * bleed) * s;
-  Object.assign(lcdPanel.style, { left: pl + 'px', top: pt + 'px', width: pw + 'px', height: ph + 'px' });
-  const pitch = Math.min((LCD.w - 1.5) / W, (LCD.h - 1.5) / H) * s; // CSS px per dot: dots fill the screen
+  const b = BLEED_MM * pxPerMm();
+  Object.assign(lcdPanel.style, { left: (cal.x - b) + 'px', top: (cal.y - b) + 'px', width: (cal.w + 2 * b) + 'px', height: (cal.h + 2 * b) + 'px' });
+  // dot matrix centred in the visible window, a thin border around it like the real LCD
+  const pitch = Math.min(cal.w * 0.97 / W, cal.h * 0.95 / H);   // CSS px per dot
   const dpr = window.devicePixelRatio || 1;
   S = Math.max(2, Math.round(pitch * dpr));
   canvas.width = W * S; canvas.height = H * S;
   forcePaint = true;
   const cw = W * pitch, ch = H * pitch;
-  lcdBox = { l: (pw - cw) / 2, t: (ph - ch) / 2, w: cw, h: ch };
+  lcdBox = { l: b + (cal.w - cw) / 2, t: b + (cal.h - ch) / 2, w: cw, h: ch };
   Object.assign(canvas.style, { left: lcdBox.l + 'px', top: lcdBox.t + 'px', width: cw + 'px', height: ch + 'px' });
   for (const el of [picView, entry]) {
     Object.assign(el.style, { left: lcdBox.l + 'px', top: lcdBox.t + 'px', width: cw + 'px', height: ch + 'px' });
   }
-
-  brandEl.style.left = X(C.scrW / 2) + 'px';
-  brandEl.style.top = Math.max(14, Y(LCD.y - 3.2)) + 'px';
-  brandEl.style.fontSize = (3.6 * s) + 'px';
 }
 
 /* ================= TEXT HELPERS ================= */
@@ -564,15 +413,17 @@ const MODE_ROWS = [
 ];
 
 const ALIGN_TEXT = {
-  1: ['ALIGN 1/3', 'TAP TOP-LEFT', 'CORNER OF THIS', 'WINDOW'],
-  2: ['ALIGN 2/3', 'TAP BOTTOM-RIGHT', 'CORNER OF THIS', 'WINDOW'],
-  3: ['ALIGN 3/3', 'DRAG UNTIL THE', 'KEYS SIT IN', 'THEIR HOLES', '', 'TAP:SAVE', 'HOLD:START OVER'],
-  bad: ['TRY AGAIN', 'TAP TOP-LEFT', 'CORNER OF THIS', 'WINDOW'],
+  1: ['ALIGN 1/4', 'TAP TOP-LEFT', 'CORNER OF THE', 'TI-84 WINDOW'],
+  2: ['ALIGN 2/4', 'TAP BOTTOM-RIGHT', 'CORNER OF THE', 'TI-84 WINDOW'],
+  3: ['ALIGN 3/4', 'DRAG TO MOVE', 'TILL THIS FILLS', 'THE WINDOW', '', 'TAP:NEXT', 'HOLD:START OVER'],
+  4: ['SIZE 4/4', 'DRAG R/L:WIDTH', 'DRAG U/D:HEIGHT', '', 'TAP:SAVE', 'HOLD:START OVER'],
+  bad: ['TRY AGAIN', 'TAP TOP-LEFT', 'CORNER OF THE', 'TI-84 WINDOW'],
 };
 const ALIGN_HELP = {
-  1: 'Tap the TOP-LEFT corner of the screen window.',
-  2: 'Now tap the BOTTOM-RIGHT corner of the screen window.',
-  3: 'Drag inside the window until every key sits centered in its hole, then tap once to save. Press and hold to start over.',
+  1: 'Tap the TOP-LEFT corner of the TI-84 screen window.',
+  2: 'Now tap its BOTTOM-RIGHT corner.',
+  3: 'Drag until the green screen fills the window with no black gap, then tap once.',
+  4: 'Only if the size is off: drag right/left for wider/narrower, down/up for taller/shorter. Tap once to save.',
 };
 
 /* ================= SCREENS ================= */
@@ -708,8 +559,8 @@ function closePic() {
 }
 
 /* ================= ALIGNMENT =================
-   Everything is rigid in the case, so one scale + one offset is enough:
-   1) tap the window's top-left corner, 2) its bottom-right corner, 3) drag to fine-tune, tap to save. */
+   1) tap the window's top-left corner, 2) its bottom-right corner,
+   3) drag to move, 4) drag to resize. Tap to go on, hold to start over. */
 const alignLayer = document.getElementById('alignLayer');
 const alignMsg = document.getElementById('alignMsg');
 function setAlignStep(step) {
@@ -737,16 +588,26 @@ function ping(x, y) {
   document.body.appendChild(p); setTimeout(() => p.remove(), 700);
 }
 function alignCorners(p1, p2) {
-  const mw = (p2.x - p1.x) / LCD.w, mh = (p2.y - p1.y) / LCD.h;     // measured px per mm
-  if (!(mw > 2 && mh > 2 && mw < 30 && mh < 30)) return false;
-  const s = KNOWN_SCALE || (mw + mh) / 2;
-  if (KNOWN_SCALE && (mw < s * 0.6 || mh < s * 0.5)) return false;  // taps far too close together
+  const w = p2.x - p1.x, h = p2.y - p1.y;
+  if (!(w > 60 && h > 40)) return false;                 // taps in the wrong order or far too close
   const cx = (p1.x + p2.x) / 2, cy = (p1.y + p2.y) / 2;
-  Object.assign(cal, { s, ox: cx - (LCD.x + LCD.w / 2) * s, oy: cy - (LCD.y + LCD.h / 2) * s });
+  // known phone: keep the exact 63 x 42 mm size, the taps only place it; else the taps set the size too
+  const W2 = KNOWN_SCALE ? WIN_MM.w * KNOWN_SCALE : w, H2 = KNOWN_SCALE ? WIN_MM.h * KNOWN_SCALE : h;
+  Object.assign(cal, { x: cx - W2 / 2, y: cy - H2 / 2, w: W2, h: H2 });
   layout();
   return true;
 }
-function nudge(dx, dy) { cal.ox += dx; cal.oy += dy; layout(); }
+function nudge(dx, dy) { cal.x += dx; cal.y += dy; layout(); }
+function resize(dw, dh) {                                 // grows about the centre, so the position holds
+  const s = pxPerMm();
+  const w = Math.min(90 * s, Math.max(30 * s, cal.w + dw)), h = Math.min(70 * s, Math.max(20 * s, cal.h + dh));
+  cal.x -= (w - cal.w) / 2; cal.y -= (h - cal.h) / 2; cal.w = w; cal.h = h;
+  layout(); showSize();
+}
+function showSize() {
+  const s = pxPerMm();
+  alignMsg.textContent = ALIGN_HELP[4] + `  Now ${(cal.w / s).toFixed(1)} x ${(cal.h / s).toFixed(1)} mm.`;
+}
 const AL = { start: null, last: null, moved: false, hold: null, holdFired: false };
 alignLayer.addEventListener('pointerdown', e => {
   e.preventDefault();
@@ -764,6 +625,7 @@ alignLayer.addEventListener('pointermove', e => {
   const x = e.clientX, y = e.clientY;
   if (Math.hypot(x - AL.start.x, y - AL.start.y) > 8) { AL.moved = true; clearTimeout(AL.hold); }
   if (align.step === 3 && AL.moved) nudge((x - AL.last.x) * 0.5, (y - AL.last.y) * 0.5);   // half speed
+  else if (align.step === 4 && AL.moved) resize((x - AL.last.x) * 0.25, (y - AL.last.y) * 0.25);
   AL.last = { x, y };
 });
 alignLayer.addEventListener('pointerup', () => {
@@ -779,6 +641,8 @@ alignLayer.addEventListener('pointerup', () => {
     if (alignCorners(align.p1, { x, y })) setAlignStep(3);
     else { align.bad = true; setAlignStep(1); }
   } else if (align.step === 3 && !wasDrag) {
+    buzz(); setAlignStep(4); showSize();
+  } else if (align.step === 4 && !wasDrag) {
     buzz(); finishAlign(true);
   }
   render();
@@ -786,8 +650,9 @@ alignLayer.addEventListener('pointerup', () => {
 alignLayer.addEventListener('pointercancel', () => { clearTimeout(AL.hold); AL.start = null; });
 function alignKey(k) {   // keyboard / physical-key fallback
   const n = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[k];
-  if (n) nudge(n[0], n[1]);
-  else if (k === 'enter') finishAlign(true);
+  if (n && align.step === 3) nudge(n[0], n[1]);
+  else if (n) resize(n[0], n[1]);
+  else if (k === 'enter') { if (align.step === 3) { setAlignStep(4); showSize(); } else finishAlign(true); }
   else if (k === 'clear') { cal = { ...align.backup }; layout(); align.p1 = null; setAlignStep(1); }
   else if (k === 'mode') finishAlign(false);
 }
@@ -822,8 +687,8 @@ keyInput.addEventListener('keydown', e => {
 });
 
 /* ================= KEY HANDLING =================
-   In the case, the bottom two rows (on, enter, 0-3 ...) are solid, so their jobs
-   also live on reachable keys: del = clear, vars = last answer, SCAN = enter. */
+   On the phone everything is done through the screen window (see WINDOW GESTURES);
+   these key ids come from the desktop keyboard and the window gestures. */
 function modeKey(k) {
   const row = MODE_ROWS[modeCur.r];
   if (k === 'up' || k === 'down') {
@@ -864,7 +729,7 @@ function handle(k) {
   if (k === '2nd') { second = !second; return; }
   second = false;
 
-  if (state === 'align') { if (align && align.step === 3) alignKey(k); return; }
+  if (state === 'align') { if (align && align.step >= 3) alignKey(k); return; }
 
   if (busy) {
     if (k === 'on') { abortReason = 'break'; busy.abort(); }
@@ -908,24 +773,6 @@ function handle(k) {
 }
 
 function buzz() { if (navigator.vibrate) { try { navigator.vibrate(8); } catch {} } }
-const REPEAT = new Set(['up', 'down', 'left', 'right']);
-function bindKey(btn, idFn) {
-  let rpt = null, dly = null;
-  const stop = () => {
-    btn.classList.remove('down'); if (btn === dpadEl) btn.className = 'key';
-    clearTimeout(dly); clearInterval(rpt); dly = rpt = null;
-  };
-  btn.addEventListener('pointerdown', e => {
-    e.preventDefault();
-    const id = idFn(e);
-    btn.classList.add('down'); buzz();
-    handle(id); render();
-    if (REPEAT.has(id)) dly = setTimeout(() => { rpt = setInterval(() => { handle(id); render(); }, 80); }, 380);
-  });
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, stop));
-  btn.addEventListener('contextmenu', e => e.preventDefault());
-}
-
 /* ================= CAMERA (silent capture) ================= */
 const video = document.getElementById('cam');
 let stream = null;
@@ -1177,7 +1024,7 @@ window.addEventListener('keydown', e => {
 });
 
 /* ================= WINDOW GESTURES =================
-   In the case the screen window is the biggest control:
+   The screen window is the only control:
    tap = scan / select, swipe = scroll / move highlight, press-and-hold = menu / back / cancel. */
 const G = { start: null, last: null, moved: false, hold: null, holdFired: false, acc: 0 };
 function windowTap() {
@@ -1244,7 +1091,6 @@ lcdPanel.addEventListener('pointerup', endGesture);
 lcdPanel.addEventListener('pointercancel', () => { clearTimeout(G.hold); G.start = null; });
 
 /* ================= BOOT ================= */
-buildFace();
 layout();
 homeLines = introLines();
 let lastW = window.innerWidth;
